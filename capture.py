@@ -1,0 +1,261 @@
+"""
+Live packet capture & offline PCAP replay aligned with BotShield's 34-feature schema.
+Needs admin/root and scapy (`pip install scapy`) for live sniffing.
+
+Usage:
+  Live interface : sudo python capture.py --iface eth0
+  Offline PCAP   : python capture.py --pcap traffic.pcap
+"""
+
+import argparse
+import time
+from collections import defaultdict
+import numpy as np
+import httpx
+import os
+import json
+import uuid
+from pathlib import Path
+import dpkt
+from socket import inet_ntoa
+
+API = "http://127.0.0.1:8765/api/flows/"
+
+
+def _empty_flow():
+    return dict(
+        src=None,
+        dst=None,
+        dport=0,
+        t=[],
+        ft=[],
+        bt=[],
+        f_lens=[],
+        b_lens=[],
+        fin=0,
+        syn=0,
+        rst=0,
+        psh=0,
+        ack=0,
+        urg=0,
+        win_fwd=-1,
+        win_bwd=-1,
+    )
+
+
+flows = defaultdict(_empty_flow)
+
+
+def on_packet(ts, raw):
+    try:
+        ip = dpkt.ethernet.Ethernet(raw).data
+        if not isinstance(ip, dpkt.ip.IP):
+            return
+        seg = ip.data
+        if not isinstance(seg, (dpkt.tcp.TCP, dpkt.udp.UDP)):
+            return
+        src, dst = inet_ntoa(ip.src), inet_ntoa(ip.dst)
+    except (dpkt.UnpackError, ValueError):
+        return
+    tcp = isinstance(seg, dpkt.tcp.TCP)
+    dport = seg.dport
+    k = (tuple(sorted([(src, seg.sport), (dst, dport)])), "TCP" if tcp else "UDP")
+    ts = float(ts)
+    if k in flows and (
+        ts - flows[k]["t"][-1] > 5
+        or ts - flows[k]["t"][0] >= 60
+        or len(flows[k]["t"]) >= 4096
+    ):
+        emit(flows.pop(k))
+    if len(flows) >= 8192 and k not in flows:
+        emit(flows.pop(next(iter(flows))))
+    f = flows[k]
+    f["proto"] = k[1]
+    if f["src"] is None:
+        f["src"], f["dst"], f["dport"] = src, dst, dport
+    f["t"].append(ts)
+    plen = len(seg.data)
+
+    if src == f["src"]:
+        f["ft"].append(ts)
+        f["f_lens"].append(plen)
+        if tcp and f["win_fwd"] == -1:
+            f["win_fwd"] = int(seg.win)
+    else:
+        f["bt"].append(ts)
+        f["b_lens"].append(plen)
+        if tcp and f["win_bwd"] == -1:
+            f["win_bwd"] = int(seg.win)
+
+    if tcp:
+        flags = int(seg.flags)
+        f["fin"] += int(bool(flags & 0x01))
+        f["syn"] += int(bool(flags & 0x02))
+        f["rst"] += int(bool(flags & 0x04))
+        f["psh"] += int(bool(flags & 0x08))
+        f["ack"] += int(bool(flags & 0x10))
+        f["urg"] += int(bool(flags & 0x20))
+
+
+def _stat_list(arr):
+    if not arr:
+        return 0.0, 0.0, 0.0, 0.0
+    a = np.asarray(arr, dtype=float)
+    return float(a.max()), float(a.min()), float(a.mean()), float(a.std())
+
+
+def _iat_stats(times):
+    if len(times) < 2:
+        return 0.0, 0.0, 0.0, 0.0
+    gaps = np.diff(np.sort(np.asarray(times, dtype=float)))
+    return float(gaps.mean()), float(gaps.std()), float(gaps.max()), float(gaps.min())
+
+
+def summarize(f):
+    t = np.asarray(f["t"], dtype=float)
+    dur = max(float(t.max() - t.min()), 1e-3)
+    fp, bp = len(f["f_lens"]), len(f["b_lens"])
+    fb, bb = float(sum(f["f_lens"])), float(sum(f["b_lens"]))
+    n_tot = max(fp + bp, 1)
+    tb = fb + bb
+
+    fmax, fmin, fmean, fstd = _stat_list(f["f_lens"])
+    bmax, bmin, bmean, bstd = _stat_list(f["b_lens"])
+    imean, istd, imax, imin = _iat_stats(f["t"])
+    fimean, fistd, _, _ = _iat_stats(f["ft"])
+    bimean, bistd, _, _ = _iat_stats(f["bt"])
+
+    feats = dict(
+        dst_port=f["dport"],
+        duration=dur,
+        fwd_pkts=fp,
+        bwd_pkts=bp,
+        fwd_bytes=fb,
+        bwd_bytes=bb,
+        fwd_pkt_max=fmax,
+        fwd_pkt_min=fmin,
+        fwd_pkt_mean=fmean,
+        fwd_pkt_std=fstd,
+        bwd_pkt_max=bmax,
+        bwd_pkt_min=bmin,
+        bwd_pkt_mean=bmean,
+        bwd_pkt_std=bstd,
+        pkt_rate=n_tot / dur,
+        byte_rate=tb / dur,
+        iat_mean=imean,
+        iat_std=istd,
+        iat_max=imax,
+        iat_min=imin,
+        fwd_iat_mean=fimean,
+        fwd_iat_std=fistd,
+        bwd_iat_mean=bimean,
+        bwd_iat_std=bistd,
+        fin_cnt=f["fin"],
+        syn_cnt=f["syn"],
+        rst_cnt=f["rst"],
+        psh_cnt=f["psh"],
+        ack_cnt=f["ack"],
+        urg_cnt=f["urg"],
+        avg_pkt_size=tb / n_tot,
+        bytes_ratio=fb / (bb + 1.0),
+        init_win_fwd=f["win_fwd"],
+        init_win_bwd=f["win_bwd"],
+    )
+    return dict(
+        src=f["src"],
+        dst=f["dst"],
+        features=feats,
+        proto=f["proto"],
+        collector="scapy",
+        ts=float(t.max()),
+    )
+
+
+def send(row):
+    row["uid"] = uuid.uuid4().hex
+    response = client.post(API + mode, json=row)
+    response.raise_for_status()
+
+
+def emit(f):
+    send(summarize(f))
+
+
+def zeek(row):
+    if row.get("proto") not in ("tcp", "udp"):
+        return None
+    dur = float(row.get("duration", 0))
+    a, b = row["orig_pkts"], row["resp_pkts"]
+    return dict(
+        src=row["id.orig_h"],
+        dst=row["id.resp_h"],
+        ts=float(row["ts"]) + dur,
+        proto=row["proto"].upper(),
+        collector="zeek",
+        features=dict(
+            dst_port=row["id.resp_p"],
+            duration=dur,
+            fwd_pkts=a,
+            bwd_pkts=b,
+            fwd_bytes=row["orig_ip_bytes"],
+            bwd_bytes=row["resp_ip_bytes"],
+            pkt_rate=(a + b) / max(0.001, dur),
+        ),
+    )
+
+
+def flush(all_flows=False):
+    now = time.time()
+    for k in list(flows):
+        if all_flows or now - flows[k]["t"][-1] > 5:
+            emit(flows.pop(k))
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(
+        description="Use only on networks you are authorized to observe"
+    )
+    group = ap.add_mutually_exclusive_group(required=True)
+    group.add_argument("--iface")
+    group.add_argument("--pcap")
+    group.add_argument("--zeek", help="Zeek conn.log in JSON Lines format")
+    args = ap.parse_args()
+    mode = "live" if args.iface else "replay"
+    key = (
+        os.getenv("BX_SENSOR_KEY")
+        or json.loads(Path("data/access.json").read_text())["sensor"]
+    )
+    with httpx.Client(
+        headers={"Authorization": "Bearer " + key}, trust_env=False, timeout=10
+    ) as client:
+        if args.zeek:
+            with open(args.zeek) as file:
+                for line in file:
+                    if line.strip():
+                        row = zeek(json.loads(line))
+                        if row:
+                            send(row)
+        elif args.pcap:
+            with open(args.pcap, "rb") as file:
+                packets = dpkt.pcap.Reader(file)
+                if packets.datalink() != dpkt.pcap.DLT_EN10MB:
+                    raise SystemExit("Ethernet PCAP required")
+                for ts, pkt in packets:
+                    on_packet(ts, pkt)
+            flush(True)
+        else:
+            from scapy.all import sniff
+
+            try:
+                while True:
+                    sniff(
+                        iface=args.iface,
+                        prn=lambda p: on_packet(p.time, bytes(p)),
+                        store=False,
+                        timeout=2,
+                    )
+                    flush()
+            except KeyboardInterrupt:
+                pass
+            finally:
+                flush(True)

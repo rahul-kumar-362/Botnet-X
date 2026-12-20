@@ -20,3 +20,4 @@ dist/
 .ruff_cache/
 playwright-report/
 test-results/
+dist-demo/

@@ -1,0 +1,216 @@
+"""Loopback-first, single worker API. No secrets or model files under the static root."""
+
+import json
+import os
+import time
+from hmac import compare_digest
+from pathlib import Path
+from threading import Lock
+from typing import Literal
+from collections import deque
+import secrets
+import httpx
+from fastapi import FastAPI, Depends, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import text
+from core.detector import Detector, Flow, active_bundle, indicators
+from core.store import Conflict, Store
+
+Source = Literal["live", "replay"]
+ROLES = ("admin", "analyst", "viewer", "sensor")
+
+
+def keys():
+    path = Path("data/access.json")
+    if not path.exists():
+        with open(path, "x", opener=lambda p, flags: os.open(p, flags, 0o600)) as f:
+            json.dump({role: secrets.token_urlsafe(32) for role in ROLES}, f, indent=2)
+    tokens = json.loads(path.read_text())
+    if (
+        set(tokens) != set(ROLES)
+        or len(set(tokens.values())) != len(ROLES)
+        or any(len(t) < 32 for t in tokens.values())
+    ):
+        raise RuntimeError("Invalid access key configuration")
+    return tokens
+
+
+class Change(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: Literal[
+        "Open", "Investigating", "Resolved", "Propose", "Approve", "Withdraw", "Note"
+    ]
+    version: int = Field(ge=1)
+    note: str = Field(default="", max_length=500)
+
+
+def create_app(db_url=None, tokens=None):
+    Path("data").mkdir(exist_ok=True)
+    tokens = tokens or keys()
+    store = Store(db_url or os.getenv("BX_DATABASE_URL", "sqlite:///data/console.db"))
+    bundle = active_bundle()
+    detectors = {
+        source: Detector(bundle, indicators()) for source in ("live", "replay")
+    }
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.store = store
+    app.add_middleware(
+        TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"]
+    )
+    limits = {k: deque() for k in (*ROLES, "invalid")}
+    lock = Lock()
+
+    @app.middleware("http")
+    async def headers(request: Request, call_next):
+        if request.method == "POST":
+            size = request.headers.get("content-length", "")
+            if not size.isdecimal() or len(size) > 6 or int(size) > 16384:
+                return JSONResponse(
+                    {"detail": "Send one JSON record up to 16 KiB"}, 413
+                )
+            if not request.headers.get("content-type", "").startswith(
+                "application/json"
+            ):
+                return JSONResponse({"detail": "JSON required"}, 415)
+        r = await call_next(request)
+        r.headers.update(
+            {
+                "X-Content-Type-Options": "nosniff",
+                "X-Frame-Options": "DENY",
+                "Referrer-Policy": "no-referrer",
+                "Content-Security-Policy": "default-src 'self'; object-src 'none'; frame-ancestors 'none'; style-src 'self' 'unsafe-inline'; base-uri 'none'",
+                "Cache-Control": "no-store",
+            }
+        )
+        return r
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid(_, exc):
+        return JSONResponse({"detail": "Invalid request. Check the input schema."}, 422)
+
+    def role(request: Request):
+        header = request.headers.get("authorization", "").encode()
+        match = next(
+            (
+                k
+                for k, v in tokens.items()
+                if compare_digest(header, ("Bearer " + v).encode())
+            ),
+            "invalid",
+        )
+        with lock:
+            window = limits[match]
+            now = time.monotonic()
+            while window and now - window[0] >= 60:
+                window.popleft()
+            if len(window) >= {"sensor": 6000, "invalid": 30}.get(match, 300):
+                raise HTTPException(429, "Request limit reached. Retry in one minute.")
+            window.append(now)
+        if match == "invalid":
+            raise HTTPException(401, "Invalid access key")
+        return match
+
+    def user(actor=Depends(role)):
+        if actor == "sensor":
+            raise HTTPException(403, "Sensor keys can only submit observations")
+        return actor
+
+    @app.get("/health")
+    def health():
+        with store.db.connect() as c:
+            c.execute(text("SELECT 1"))
+        return {"ok": True}
+
+    @app.post("/api/flows/{source}")
+    def ingest(source: Source, flow: Flow, actor=Depends(role)):
+        if actor != "sensor":
+            raise HTTPException(403, "Sensor key required")
+        if source == "live" and not -5 <= time.time() - flow.ts <= 120:
+            raise HTTPException(422, "Use replay for historical observations")
+        return store.ingest(source, flow, detectors[source])
+
+    @app.get("/api/overview/{source}")
+    def overview(source: Source, actor=Depends(user)):
+        result = store.snapshot(source)
+        reports = [
+            json.loads(p.read_text())
+            for p in sorted(Path("models").glob("*/report.json"), reverse=True)[:10]
+        ]
+        return dict(
+            **result,
+            role=actor,
+            reports=reports,
+            model=bundle["report"] if bundle else None,
+            watch=len(detectors[source].watch),
+            ollama=bool(os.getenv("BX_OLLAMA_MODEL")),
+        )
+
+    @app.get("/api/incidents/{cid}")
+    def evidence(cid: int, actor=Depends(user)):
+        return store.timeline(cid)
+
+    @app.post("/api/incidents/{cid}")
+    def change(cid: int, payload: Change, actor=Depends(user)):
+        if actor == "viewer" or (payload.action == "Approve" and actor != "admin"):
+            raise HTTPException(403, "Insufficient role")
+        try:
+            store.change(
+                cid, payload.version, actor, payload.action, payload.note.strip()
+            )
+        except KeyError:
+            raise HTTPException(404, "Unknown incident")
+        except Conflict as exc:
+            raise HTTPException(409, str(exc))
+        return {"ok": True}
+
+    @app.get("/api/incidents/{cid}/summary")
+    def summary(cid: int, actor=Depends(user)):
+        name = os.getenv("BX_OLLAMA_MODEL")
+        if not name:
+            raise HTTPException(503, "Local assistant disabled")
+        events = store.timeline(cid)["events"][:8]
+        if not events:
+            raise HTTPException(404, "No retained evidence")
+        safe = [
+            {
+                k: r.get(k)
+                for k in (
+                    "title",
+                    "rule",
+                    "flags",
+                    "port",
+                    "proto",
+                    "risk",
+                    "p",
+                    "prediction",
+                )
+            }
+            for r in events
+        ]
+        try:
+            res = httpx.post(
+                "http://127.0.0.1:11434/api/generate",
+                trust_env=False,
+                timeout=45,
+                json={
+                    "model": name,
+                    "stream": False,
+                    "options": {"num_predict": 220},
+                    "prompt": "Summarize these observations in plain English. Separate evidence from uncertainty. Suggest one verification step. Never claim containment. "
+                    + json.dumps(safe),
+                },
+            )
+            res.raise_for_status()
+            return {"summary": res.json()["response"]}
+        except (httpx.HTTPError, ValueError, KeyError):
+            raise HTTPException(
+                503, "Local Ollama unavailable. Check the model and service."
+            )
+
+    if Path("web/dist/index.html").is_file():
+        app.mount("/", StaticFiles(directory="web/dist", html=True))
+    return app

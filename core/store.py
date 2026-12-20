@@ -1,0 +1,280 @@
+"""Single-writer incident store. SQLite for one machine, PostgreSQL for persistent installs."""
+
+import time
+from sqlalchemy import (
+    Column,
+    Integer,
+    Float,
+    String,
+    JSON,
+    MetaData,
+    Table,
+    Index,
+    UniqueConstraint,
+    create_engine,
+    event,
+    select,
+    update,
+    delete,
+    insert,
+    func,
+)
+from threading import RLock
+
+metadata = MetaData()
+
+
+def identity():
+    return Column("id", Integer, primary_key=True)
+
+
+def source():
+    return Column("source", String(10), nullable=False)
+
+
+def timestamp():
+    return Column("ts", Float, nullable=False)
+
+
+flows = Table(
+    "flows",
+    metadata,
+    identity(),
+    source(),
+    timestamp(),
+    Column("uid", String(100)),
+    Column("case_id", Integer, index=True),
+    Column("body", JSON),
+    UniqueConstraint("source", "uid"),
+)
+Index("by_time", flows.c.source, flows.c.ts)
+cases = Table(
+    "incidents",
+    metadata,
+    identity(),
+    source(),
+    timestamp(),
+    Column("first", Float),
+    Column("src", String(50)),
+    Column("title", String(100)),
+    Column("risk", Integer),
+    Column("count", Integer),
+    Column("state", String(20)),
+    Column("plan", String(20)),
+    Column("version", Integer),
+    Column("latest", JSON),
+)
+Index("by_actor", cases.c.source, cases.c.src, cases.c.title, cases.c.ts)
+audit = Table(
+    "audit",
+    metadata,
+    identity(),
+    source(),
+    timestamp(),
+    Column("case_id", Integer, index=True),
+    Column("actor", String(20)),
+    Column("action", String(40)),
+    Column("note", String(500)),
+)
+
+
+class Conflict(Exception):
+    pass
+
+
+class Store:
+    def __init__(self, url):
+        self.db = create_engine(url, pool_pre_ping=True)
+        self.lock = RLock()
+        if self.db.dialect.name == "sqlite":
+
+            @event.listens_for(self.db, "connect")
+            def configure(c, _):
+                c.execute("PRAGMA journal_mode=WAL")
+                c.execute("PRAGMA busy_timeout=5000")
+
+        metadata.create_all(self.db)
+
+    def ingest(self, source, flow, detector):
+        with self.lock, self.db.begin() as c:
+            prev = c.execute(
+                select(flows.c.id, flows.c.case_id).where(
+                    flows.c.source == source, flows.c.uid == flow.uid
+                )
+            ).first()
+            if prev:
+                return dict(id=prev.id, case_id=prev.case_id, duplicate=True)
+            row = detector.score(flow)
+            cid = None
+            if row["alert"]:
+                rec = (
+                    c.execute(
+                        select(cases)
+                        .where(
+                            cases.c.source == source,
+                            cases.c.src == row["src"],
+                            cases.c.title == row["title"],
+                            cases.c.state != "Resolved",
+                            cases.c.ts.between(row["ts"] - 600, row["ts"] + 600),
+                        )
+                        .order_by(cases.c.ts.desc())
+                        .limit(1)
+                    )
+                    .mappings()
+                    .first()
+                )
+                if rec:
+                    cid = rec["id"]
+                    c.execute(
+                        update(cases)
+                        .where(cases.c.id == cid)
+                        .values(
+                            ts=max(rec["ts"], row["ts"]),
+                            first=min(rec["first"], row["ts"]),
+                            count=rec["count"] + 1,
+                            risk=max(row["risk"], rec["risk"]),
+                            latest=row if row["ts"] >= rec["ts"] else rec["latest"],
+                            version=rec["version"] + 1,
+                        )
+                    )
+                else:
+                    cid = c.execute(
+                        insert(cases).values(
+                            source=source,
+                            ts=row["ts"],
+                            first=row["ts"],
+                            src=row["src"],
+                            title=row["title"],
+                            risk=row["risk"],
+                            count=1,
+                            state="Open",
+                            plan="None",
+                            version=1,
+                            latest=row,
+                        )
+                    ).inserted_primary_key[0]
+            fid = c.execute(
+                insert(flows).values(
+                    source=source, ts=row["ts"], uid=flow.uid, case_id=cid, body=row
+                )
+            ).inserted_primary_key[0]
+            return dict(id=fid, case_id=cid, duplicate=False)
+
+    def change(self, cid, version, actor, action, note):
+        with self.lock, self.db.begin() as c:
+            rec = c.execute(select(cases).where(cases.c.id == cid)).mappings().first()
+            if not rec:
+                raise KeyError
+            if rec["version"] != version:
+                raise Conflict(
+                    "This incident changed. Refresh and review the latest evidence."
+                )
+            state, plan = rec["state"], rec["plan"]
+            if action == "Propose":
+                if plan != "None" or state == "Resolved":
+                    raise Conflict("Invalid proposal")
+                plan = "Pending"
+            elif action == "Approve":
+                if plan != "Pending":
+                    raise Conflict("No pending proposal")
+                plan = "Simulated"
+            elif action == "Withdraw":
+                if plan == "None":
+                    raise Conflict("No proposal")
+                plan = "None"
+            elif action == "Note":
+                if not note:
+                    raise Conflict("Enter a note")
+            else:
+                if action == "Resolved" and plan != "None":
+                    raise Conflict("Withdraw the plan before resolving")
+                if action == state:
+                    raise Conflict("Already in this state")
+                state = action
+            c.execute(
+                update(cases)
+                .where(cases.c.id == cid)
+                .values(state=state, plan=plan, version=version + 1)
+            )
+            c.execute(
+                insert(audit).values(
+                    ts=time.time(),
+                    case_id=cid,
+                    source=rec["source"],
+                    actor=actor,
+                    action=action,
+                    note=note,
+                )
+            )
+
+    def timeline(self, cid):
+        with self.db.connect() as c:
+            return dict(
+                events=[
+                    x.body
+                    for x in c.execute(
+                        select(flows.c.body)
+                        .where(flows.c.case_id == cid)
+                        .order_by(flows.c.ts.desc())
+                        .limit(50)
+                    )
+                ],
+                history=[
+                    dict(x)
+                    for x in c.execute(
+                        select(audit)
+                        .where(audit.c.case_id == cid)
+                        .order_by(audit.c.id.desc())
+                        .limit(100)
+                    ).mappings()
+                ],
+            )
+
+    def snapshot(self, source):
+        with self.db.connect() as c:
+            end = c.scalar(select(func.max(flows.c.ts)).where(flows.c.source == source))
+            anchor = time.time() if source == "live" else end or time.time()
+            where = (flows.c.source == source, flows.c.ts >= anchor - 3600)
+            items = [
+                dict(x.body, case_id=x.case_id)
+                for x in c.execute(
+                    select(flows.c.body, flows.c.case_id)
+                    .where(*where)
+                    .order_by(flows.c.ts.desc(), flows.c.id.desc())
+                    .limit(1000)
+                )
+            ]
+            incidents = [
+                dict(x)
+                for x in c.execute(
+                    select(cases)
+                    .where(cases.c.source == source)
+                    .order_by((cases.c.state == "Resolved").asc(), cases.c.ts.desc())
+                    .limit(200)
+                ).mappings()
+            ]
+            logs = [
+                dict(x)
+                for x in c.execute(
+                    select(audit)
+                    .where(audit.c.source == source)
+                    .order_by(audit.c.id.desc())
+                    .limit(100)
+                ).mappings()
+            ]
+            total = c.scalar(select(func.count()).select_from(flows).where(*where))
+            return dict(
+                events=items,
+                incidents=incidents,
+                history=logs,
+                anchor=anchor,
+                last=end,
+                total=total,
+                source=source,
+            )
+
+    def prune(self, source, before):
+        with self.lock, self.db.begin() as c:
+            return c.execute(
+                delete(flows).where(flows.c.source == source, flows.c.ts < before)
+            ).rowcount
