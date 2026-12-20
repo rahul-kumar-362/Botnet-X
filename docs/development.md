@@ -46,3 +46,11 @@ To publish only the example workspace, use a static host with project root web, 
 | tests/, scripts/ui_test.py | Regression tests |
 
 The first release deliberately uses single-process ingestion and periodic refresh. Horizontal scaling, queues, distributed tracing, automated schema upgrades, independent penetration review and long-duration field trials remain open. Do not add server workers without sharing correlation state and coordinating writes.
+
+## Optional GitHub Pages demo
+
+1. In [Settings → Pages](https://github.com/rahul-kumar-362/Botnet-X/settings/pages), choose GitHub Actions as the build source.
+2. Open [Publish sample dashboard](https://github.com/rahul-kumar-362/Botnet-X/actions/workflows/demo.yml), select Run workflow and choose main.
+3. Open the deployment URL shown by the completed job. Confirm the label is Demo mode. Repeat the manual workflow to refresh the published version.
+
+The workflow builds only web/dist-demo and does not start the API, publish training data or require a cloud API key. Normal commits do not republish the site.
