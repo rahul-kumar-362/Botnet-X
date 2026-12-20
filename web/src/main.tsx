@@ -187,9 +187,13 @@ function App() {
     [note, setNote] = useState(""),
     [pending, setPending] = useState(false),
     [drawerErr, setDrawerErr] = useState("");
-  const [dark, setDark] = useState(
-      () => localStorage.getItem("bx-theme") === "dark",
-    ),
+  const [dark, setDark] = useState(() => {
+      try {
+        return localStorage.getItem("bx-theme") === "dark";
+      } catch {
+        return false;
+      }
+    }),
     [mask, setMask] = useState(false),
     [peer, setPeer] = useState(""),
     [flow, setFlow] = useState<EventRow | null>(null);
@@ -200,7 +204,10 @@ function App() {
     ...new Set(
       data.events
         .flatMap((e) => [e.src, e.dst])
-        .concat(incidents.flatMap((c) => [c.src, c.latest.dst])),
+        .concat(
+          incidents.flatMap((c) => [c.src, c.latest.dst]),
+          timeline.events.flatMap((e) => [e.src, e.dst]),
+        ),
     ),
   ];
   const ip = (a: string) => (mask ? "Host " + (addresses.indexOf(a) + 1) : a);
@@ -247,7 +254,11 @@ function App() {
   }, [notice]);
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
-    localStorage.setItem("bx-theme", dark ? "dark" : "light");
+    try {
+      localStorage.setItem("bx-theme", dark ? "dark" : "light");
+    } catch {
+      /* Storage may be disabled for a local file. */
+    }
   }, [dark]);
   useEffect(() => {
     function hot(e: KeyboardEvent) {
@@ -1138,6 +1149,33 @@ function App() {
                   Synthetic candidates cannot be activated.
                 </p>
               </section>
+              {source !== "demo" && (
+                <section className="panel pad">
+                  <h2>Input drift · Flow size</h2>
+                  {data.shift ? (
+                    <>
+                      <p>
+                        {data.shift.review
+                          ? "Review this shift"
+                          : "Below review threshold"}{" "}
+                        · Population stability index {data.shift.psi.toFixed(3)}{" "}
+                        · {data.shift.collector}
+                      </p>
+                      <p>
+                        Compares the latest {data.shift.size} flows with the
+                        preceding {data.shift.size} for the same collector and
+                        model. A score of 0.25 triggers review. A change in
+                        traffic mix alone cannot establish model failure.
+                      </p>
+                    </>
+                  ) : (
+                    <p>
+                      Waiting for 400 observations from a single collector and
+                      model in the hourly sample.
+                    </p>
+                  )}
+                </section>
+              )}
               {data.reports.map((r) => (
                 <section className="panel pad" key={r.id}>
                   <h2>
@@ -1448,17 +1486,19 @@ function App() {
                 className="btn"
                 onClick={async () => {
                   setPending(true);
+                  const activeView = interaction.current;
                   try {
-                    setSummary(
-                      (
-                        await api<{ summary: string }>(
-                          "incidents/" + selected.id + "/summary",
-                          key,
-                        )
-                      ).summary,
-                    );
+                    const response = (
+                      await api<{ summary: string }>(
+                        "incidents/" + selected.id + "/summary",
+                        key,
+                      )
+                    ).summary;
+                    if (activeView === interaction.current)
+                      setSummary(response);
                   } catch (e) {
-                    setDrawerErr(err(e));
+                    if (activeView === interaction.current)
+                      setDrawerErr(err(e));
                   } finally {
                     setPending(false);
                   }

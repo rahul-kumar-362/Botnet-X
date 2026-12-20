@@ -21,3 +21,10 @@ dist/
 playwright-report/
 test-results/
 dist-demo/
+
+*.sqlite*
+*.backup
+*.pcapng
+backups/
+eval/results.json
+.codex/

@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 from core.detector import Detector, Flow, active_bundle, indicators
 from core.store import Conflict, Store
+from core.monitor import population_shift
 
 Source = Literal["live", "replay"]
 ROLES = ("admin", "analyst", "viewer", "sensor")
@@ -143,6 +144,7 @@ def create_app(db_url=None, tokens=None):
         return dict(
             **result,
             role=actor,
+            shift=population_shift(result["events"]),
             reports=reports,
             model=bundle["report"] if bundle else None,
             watch=len(detectors[source].watch),

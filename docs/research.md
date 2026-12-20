@@ -1,0 +1,39 @@
+# Model laboratory
+
+Use the same Python environment for training and serving. Do not load pickle or joblib artifacts from third parties. These formats can execute code. Restrict writes to models/ and data/ to trusted local operators.
+
+## Reproduce a run
+
+~~~sh
+python train.py --synthetic --autoencoder
+~~~
+
+The smoke test is explicitly synthetic. It trains XGBoost with per-class conformal thresholds and a 5-nearest-neighbour plus diagonal Gaussian mixture novelty score. The optional small bottleneck network measures benign reconstruction error separately. No synthetic candidate can be activated. The dashboard lists the ten newest local reports in the private Model lab.
+
+For a real experiment, obtain [CIC-IDS-2017](https://www.unb.ca/cic/datasets/ids-2017.html) under its usage terms. Put the eight MachineLearningCSV files with the ISCX headers directly in CIC-IDS-2017/. Keep originals private. Use a clean working directory when changing source datasets.
+
+~~~sh
+python train.py --autoencoder
+python -m eval.evaluate
+~~~
+
+Training validates the expected known and held-out families, rebuilds a class-capped cache and writes a versioned bundle and report. The evaluation suite separately retrains for ablations and writes eval/results.json. Review unknown recall, false unknowns, family counts, macro F1 and coverage. Compare with the current model on identical splits. The activation step is manual. Replace the example ID with a real directory name printed by training.
+
+~~~sh
+python train.py --activate 20261220T123456123456
+~~~
+
+Restart the service. Select the previous candidate and restart to roll back. Move models/active aside while stopped to return to rules only. A training run alone does not replace the active model.
+
+## Evaluation boundaries
+
+- The baseline uses a seeded stratified 60/20/20 train/calibration/test split of sampled known flows. Entire withheld families are used as a novelty proxy. Metrics on these flows do not establish performance on new networks. Duplicates and device/day leakage can inflate random-split results.
+- The leave-one-family-out temporal exercise assigns synthetic hosts and timing to a subset of records. Its result is specific to that scenario. The cost matrix is illustrative. Costs are not money or measured savings.
+- Conformal coverage depends on exchangeability. The low-count fallback is heuristic. The OOD tail rank reuses calibration statistics. Do not claim universal coverage or guaranteed detection.
+- TreeSHAP explains the highest-scoring classifier class, which may differ from the final finding after rule or temporal overrides. The 0–100 score combines smoothed risk and finding-specific minimums. It is not a calibrated probability.
+- The Model lab compares two consecutive 200-flow samples for the latest collector and model using a smoothed flow-size population stability index. A threshold of 0.25 is a review heuristic. It neither proves accuracy loss nor triggers retraining.
+- The offline hybrid-learning experiment is distinct from automatic feedback training. No case note becomes training data. No external benchmark scores have been copied into the product.
+
+## Release gates still open
+
+Validate collector feature parity, chronological and host-disjoint holdouts, other datasets, false alarms per hour and analyst feedback before model promotion in operational settings. Measure dropped flows, end-to-end latency and resource use on actual target hardware. Graph neural networks, automatic model promotion and enforcement remain outside this release.

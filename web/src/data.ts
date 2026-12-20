@@ -62,6 +62,12 @@ export type Snapshot = {
   role: string;
   reports: Report[];
   model: Report | null;
+  shift?: {
+    psi: number;
+    review: boolean;
+    collector: string;
+    size: number;
+  } | null;
   watch: number;
   ollama: boolean;
 };

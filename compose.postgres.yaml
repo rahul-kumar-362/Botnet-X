@@ -1,0 +1,23 @@
+services:
+  database:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: botnet
+      POSTGRES_USER: botnet
+      POSTGRES_PASSWORD: ${BX_PG_PASSWORD:?Set a long random alphanumeric password in .env}
+    volumes:
+      - pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U botnet -d botnet"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+    restart: unless-stopped
+  console:
+    environment:
+      BX_DATABASE_URL: postgresql+psycopg://botnet:${BX_PG_PASSWORD}@database:5432/botnet
+    depends_on:
+      database:
+        condition: service_healthy
+volumes:
+  pg:

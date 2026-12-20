@@ -1,0 +1,45 @@
+# Operating the local service
+
+## Trust boundary
+
+The app is intended for one trusted workstation and one server process. Default URL is http://127.0.0.1:8765. Do not open its port to the LAN or Internet. The Compose port maps only to loopback. Keep untrusted containers off the Compose network. Do not run the web application as root. Never expose data/, models/, .env, PCAP files, sensor logs or report exports on a static host.
+
+Four random role keys are generated locally on first startup. Limit file access to the owner, including Windows ACLs. For key rotation, stop the service, securely move the old file out of the application, restart and redistribute keys privately. Browser keys are in memory. Reload or disconnect to end the browser session. Audit entries identify a role, not an individual person. A role key cannot provide individual accountability or two-person separation.
+
+| Role | Permissions |
+| --- | --- |
+| viewer | Read observations, reports, incidents and audit history |
+| analyst | Viewer plus review, notes, simulation requests and withdrawal |
+| admin | Analyst plus approval of quarantine simulations |
+| sensor | Only POST flow observations |
+
+API requests use an Authorization header with the Bearer scheme. GET /health checks database connectivity. GET /api/overview/live and /api/overview/replay return snapshots. GET /api/incidents/{id} returns retained evidence. POST to the same incident path with JSON fields action, version and optional note. Stale versions return 409. POST /api/flows/live or /api/flows/replay requires JSON matching Flow in core/detector.py. Live timestamps are Unix seconds within 120 seconds in the past or five seconds in the future. Reuse the same uid on retries. All POST requests require Content-Length up to 16 KiB and application/json. Per-minute limits are shared by role, 6,000 sensor requests and 300 per reader role. These limits are not throughput guarantees.
+
+## Storage
+
+By default, SQLite uses data/console.db with WAL. Optional PostgreSQL uses the SQLAlchemy psycopg driver. For Compose put BX_PG_PASSWORD in a private .env file with a long random alphanumeric value, then run:
+
+~~~sh
+docker compose -f compose.yaml -f compose.postgres.yaml up -d --build
+~~~
+
+Use the same Compose file options for future commands. PostgreSQL starts with a new database. Switching backends does not migrate history. On a native installation supply BX_DATABASE_URL as a postgresql+psycopg connection URL. The app creates missing tables on first use. Existing schema upgrades require a separate migration plan. Back up before updating.
+
+~~~sh
+python manage.py backup data/snapshot.db
+python manage.py restore data/snapshot.db data/recovered.db
+~~~
+
+Both commands verify SQLite integrity and refuse to overwrite a file. To recover, stop the service, preserve the old database and corresponding WAL/SHM files together, then move the verified restored file to data/console.db. Start the service and verify a known incident. For PostgreSQL use pg_dump and restore to a new database with pg_restore, then test before switching. Back up trusted model files and local configuration separately. Store backups encrypted and restrict access. Do not use docker compose down -v unless you intend to erase the volumes.
+
+The local database grows until you prune. Example: `python manage.py prune replay --days 30 --apply` permanently removes replay flows older than 30 days by event timestamp. Summaries, latest evidence, addresses and audit notes remain. This is not a complete privacy erasure. Pruning also removes old idempotency keys.
+
+## How to interpret coverage
+
+- The traffic selector affects metrics, topology and charts. Incident views use the latest 200 cases with unresolved cases first, across all dates. Traffic views sample the latest 1,000 observations of the last hour. Timelines show 50 recent retained events. Audit views show the last 100 entries. The data export is a snapshot, not a backup.
+- Presentation mode hides addresses and notes in the UI. It is not access control. The browser still receives private data. JSON export is disabled while masking.
+- A source and finding within ten minutes merge into an unresolved incident. New events after resolution open a fresh incident. Temporal state lives in memory and resets after a restart or a large timestamp reversal. Review imports in timestamp order. Re-importing the same file creates new observations. Recordings share the replay workspace.
+- The 90-second tracker retains at most 1,024 records per source and 4,096 hosts. Three hosts with periodic flows to a shared endpoint trigger a coordination flag. Scheduled jobs and shared infrastructure can also produce this signal.
+- Full-feature capture uses approximate packet accounting and bounded sessions. The sensor submits observations synchronously. Busy links can lose traffic. Zeek import expects JSON Lines with IP byte and packet counts and bypasses ML. Never infer safety from missing observations.
+- Quarantine plans and expected-cost decisions have no effect on the network. Withdraw a plan before resolving its incident. There is no operating-system firewall adapter.
+- To enable local draft summaries, install and start Ollama on the same machine and set BX_OLLAMA_MODEL to a locally available model name before starting the native service. Up to eight events' findings, protocol, port, risk and model evidence go to loopback. IP addresses and notes are omitted. Verify generated text manually. The assistant cannot take actions. This integration is optional and disabled by default.

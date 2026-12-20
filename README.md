@@ -1,0 +1,84 @@
+# Botnet-X
+
+A local network monitoring and incident review console. Open a flagged connection, inspect the evidence, compare activity across devices and record a decision. The browser starts with sample data. You choose when to connect to a private workspace.
+
+**0.1 · Local preview** · No cloud account or paid API required. Quarantine is a simulation. Keep the service on loopback. This build has not been validated for unattended production use.
+
+## Start here
+
+Install **Python 3.12** and **Node.js 22.12+** with npm. Download the [source ZIP](https://github.com/rahul-kumar-362/Botnet-X/archive/refs/heads/main.zip) and extract it, or clone this repository.
+
+| Platform | Start |
+| --- | --- |
+| Windows | Double-click **start.cmd**. Install the Python launcher when installing Python. |
+| Linux / macOS | Run **sh start.sh** from the repository root. Set PYTHON to your Python 3.12 executable if needed. |
+| Docker Compose | Run **docker compose up --build -d** and open [localhost](http://127.0.0.1:8765). |
+
+First launch downloads dependencies, builds the UI and creates local role keys. Later launches reuse that installation until inputs change. In Demo mode, open **Periodic connections**, choose **Investigate**, and add a note. The demo is illustrative and resets on reload. No sensor is started by the launcher.
+
+### Try a real import without capturing your network
+
+Keep the server running. Open another terminal at the project root. Choose one command.
+
+~~~sh
+# Windows
+.venv\Scripts\python.exe capture.py --zeek examples/connections.ndjson
+
+# Linux or macOS
+.venv/bin/python capture.py --zeek examples/connections.ndjson
+
+# Docker
+docker compose exec console python capture.py --zeek examples/connections.ndjson
+~~~
+
+1. Read **only the analyst value** from the private file `data/access.json`. In Docker, run `docker compose exec console python -c "import json; print(json.load(open('data/access.json'))['analyst'])"` in a private terminal. Never paste keys into issues or screenshots.
+2. Click **Demo mode**, enter that key and choose **Replay**. The example contains 18 synthetic Zeek-format observations. The backend computes the detections during import.
+3. Open **Coordinated periodic traffic**. Review the three-host evidence, open a peer on the network map, and try an investigation note. Reconnect after a refresh to see persisted changes.
+
+### Choose a workspace
+
+| Mode | Data | What it means |
+| --- | --- | --- |
+| Demo | Browser-generated example | Explore without credentials. All actions are temporary. |
+| Replay | Imported Ethernet PCAP or Zeek JSON Lines | Persistent review anchored to the latest recorded flow. Separate from live events. |
+| Live | Recently received sensor observations | Persistent review, refreshed every five seconds outside dialogs. No recent traffic means coverage is unknown. |
+
+### Local operations
+
+Use your virtual environment's Python for commands below. Run the console as an ordinary user. Give packet capture permissions only to a dedicated sensor on a network you administer or have permission to observe. The sensor accepts a separate `BX_SENSOR_KEY` environment variable. Windows live capture also requires a working Npcap installation.
+
+~~~sh
+python capture.py --pcap authorized-ethernet.pcap
+python capture.py --zeek conn.ndjson
+python capture.py --iface eth0
+~~~
+
+The live collector requires Ethernet IPv4 TCP/UDP traffic and a suitable interface. It observes only what reaches that interface. It does not discover all devices on a switched network. No packet payloads are stored in the incident database. Addresses, metadata, notes and exported files can be sensitive.
+
+## How decisions are made
+
+~~~mermaid
+flowchart LR
+  A[Local capture or PCAP] --> B[34 flow features]
+  Z[Zeek connection records] --> C[Rules and host behaviour]
+  B --> C
+  B --> D[Optional XGBoost and Mondrian sets]
+  D --> E[kNN and GMM novelty gate]
+  E --> F[Risk and evidence]
+  C --> F
+  F --> G[Cross-host correlation]
+  G --> H[SQLite or PostgreSQL]
+  H --> I[React investigation console]
+  I --> J[Notes and simulated response]
+  J --> H
+~~~
+
+Rules and temporal analysis work without a trained model. The watchlist reads one IP per line from `data/indicators.txt` at startup. With a compatible model, the console shows per-flow prediction evidence, native TreeSHAP contributions for the classifier's leading class, and an expected-cost recommendation. A flag is a reason to investigate. It does not prove compromise.
+
+- [Operations, permissions, backup and limitations](docs/operations.md)
+- [Model training, evaluation and research scope](docs/research.md)
+- [Build, test and host the static demo](docs/development.md)
+
+## Origin
+
+The feature schema, rules, temporal tracker, classifier, cost model and evaluation code are adapted from [BotShield](https://github.com/rahul-kumar-362/BotShield-Anti-Botnet-IDS/tree/1a347b685bc602d69b9b45b760f671235da0c8a9). Botnet-X is developed independently in this repository. The original dataset and model binaries are not bundled. No previous benchmark is represented as a measurement of this version.

@@ -1,0 +1,44 @@
+"""Integration test for a fresh PostgreSQL database, opt in with BX_TEST_DATABASE_URL."""
+
+import os
+import time
+import unittest
+import uuid
+from core.detector import Detector, Flow
+from core.store import Store
+
+
+@unittest.skipUnless(
+    os.getenv("BX_TEST_DATABASE_URL"),
+    "Set BX_TEST_DATABASE_URL to a disposable PostgreSQL database",
+)
+class PostgresTest(unittest.TestCase):
+    def test_persistent_incident(self):
+        store = Store(os.environ["BX_TEST_DATABASE_URL"])
+        self.addCleanup(store.db.dispose)
+        self.assertEqual(store.db.dialect.name, "postgresql")
+        row = Flow(
+            src="192.0.2.1",
+            dst="198.51.100.1",
+            proto="TCP",
+            collector="zeek",
+            uid=uuid.uuid4().hex,
+            ts=time.time(),
+            features=dict(
+                dst_port=80,
+                duration=20,
+                fwd_pkts=4,
+                bwd_pkts=0,
+                fwd_bytes=32,
+                bwd_bytes=0,
+                pkt_rate=0.2,
+            ),
+        )
+        hit = store.ingest("replay", row, Detector())
+        self.assertTrue(store.ingest("replay", row, Detector())["duplicate"])
+        cid = hit["case_id"]
+        store.change(cid, 1, "analyst", "Investigating", "Review")
+        self.assertEqual(
+            store.snapshot("replay")["incidents"][0]["state"], "Investigating"
+        )
+        self.assertEqual(store.timeline(cid)["history"][0]["note"], "Review")

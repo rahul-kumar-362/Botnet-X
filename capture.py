@@ -173,8 +173,19 @@ def summarize(f):
 
 def send(row):
     row["uid"] = uuid.uuid4().hex
-    response = client.post(API + mode, json=row)
-    response.raise_for_status()
+    for attempt in range(5):
+        try:
+            response = client.post(API + mode, json=row)
+        except httpx.TransportError:
+            if attempt == 4:
+                raise
+            time.sleep(2**attempt)
+            continue
+        if response.status_code == 429 and mode == "replay" and attempt < 4:
+            time.sleep(16)
+            continue
+        response.raise_for_status()
+        return
 
 
 def emit(f):
@@ -206,7 +217,7 @@ def zeek(row):
 
 def flush(all_flows=False):
     now = time.time()
-    for k in list(flows):
+    for k in sorted(flows, key=lambda key: flows[key]["t"][-1]):
         if all_flows or now - flows[k]["t"][-1] > 5:
             emit(flows.pop(k))
 
@@ -240,7 +251,13 @@ if __name__ == "__main__":
                 packets = dpkt.pcap.Reader(file)
                 if packets.datalink() != dpkt.pcap.DLT_EN10MB:
                     raise SystemExit("Ethernet PCAP required")
+                marker = 0
                 for ts, pkt in packets:
+                    if float(ts) - marker >= 2:
+                        marker = float(ts)
+                        for k in sorted(flows, key=lambda key: flows[key]["t"][-1]):
+                            if marker - flows[k]["t"][-1] > 5:
+                                emit(flows.pop(k))
                     on_packet(ts, pkt)
             flush(True)
         else:

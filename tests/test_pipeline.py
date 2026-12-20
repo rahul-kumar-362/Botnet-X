@@ -183,3 +183,40 @@ class ServiceTests(unittest.TestCase):
         model.save(b, "models/test/bundle.pkl")
         with self.assertRaises(RuntimeError):
             create_app()
+
+    def test_backup_retention(self):
+        from manage import backup
+        import sqlite3
+        from contextlib import closing
+
+        self.push(sample())
+        backup("data/console.db", "copy.db")
+        with self.assertRaises(FileExistsError):
+            backup("data/console.db", "copy.db")
+        self.assertEqual(self.app.state.store.prune("live", time.time() + 1), 1)
+        self.assertEqual(self.overview()["total"], 0)
+        backup("copy.db", "restored.db")
+        with closing(sqlite3.connect("restored.db")) as restored:
+            self.assertEqual(
+                restored.execute("select count(*) from flows").fetchone()[0], 1
+            )
+
+    def test_shift(self):
+        from core.monitor import population_shift
+
+        rows = [dict(collector="zeek", bytes=500)] * 400
+        self.assertFalse(population_shift(rows)["review"])
+        self.assertIsNone(population_shift(rows[:399]))
+        self.assertTrue(
+            population_shift([dict(collector="zeek", bytes=60000)] * 200 + rows[:200])[
+                "review"
+            ]
+        )
+
+    def test_watchlist(self):
+        event = sample()
+        event["features"]["syn_cnt"] = 0
+        self.assertEqual(
+            Detector(watch={event["dst"]}).score(Flow(**event))["title"],
+            "Watchlist match",
+        )
