@@ -57,6 +57,8 @@ import {
   ago,
   date,
   bytes,
+  localRange,
+  shadowLabel,
 } from "./data";
 import { Traffic, Donut, Spark } from "./charts";
 import "./style.css";
@@ -196,10 +198,20 @@ function App() {
     }),
     [mask, setMask] = useState(false),
     [peer, setPeer] = useState(""),
-    [flow, setFlow] = useState<EventRow | null>(null);
-  const { source, anchor, incidents, role } = data;
+    [flow, setFlow] = useState<EventRow | null>(null),
+    [showEarlier, setShowEarlier] = useState(false);
+  const { source, anchor, role } = data;
+  const currentPolicy = source === "live" ? data.capture_policy : null;
+  const currentOnly = Boolean(currentPolicy && !showEarlier);
+  const earlierEvents = currentPolicy
+    ? data.events.filter((e) => e.policy !== currentPolicy).length : 0;
+  const earlierCases = currentPolicy
+    ? data.incidents.filter((c) => c.latest.policy !== currentPolicy).length : 0;
+  const incidents = data.incidents.filter((c) =>
+    !currentOnly || c.latest.policy === currentPolicy);
   const active = incidents.filter((c) => c.state !== "Resolved");
-  const events = data.events.filter((r) => r.ts >= anchor - minutes * 60);
+  const events = data.events.filter((r) =>
+    r.ts >= anchor - minutes * 60 && (!currentOnly || r.policy === currentPolicy));
   const addresses = [
     ...new Set(
       data.events
@@ -224,6 +236,8 @@ function App() {
     risk: Math.max(0, ...rows.filter((e) => e.src === addr).map((e) => e.risk)),
     volume: rows.reduce((n, r) => n + r.bytes, 0),
   })).sort((a, b) => b.risk - a.risk || b.volume - a.volume);
+  const localEndpoints = hosts.filter((h) => localRange(h.addr)).length;
+  const shadowEvents = events.filter((e) => e.model_mode === "shadow");
   const stale =
     source === "live" && (!data.last || data.anchor - data.last > 120);
   const request = useRef(0);
@@ -285,6 +299,7 @@ function App() {
         setDrawerErr("");
         go("Overview");
         setMask(false);
+        setShowEarlier(false);
         setTimeline({ events: [], history: [] });
         setNote("");
         setSummary("");
@@ -405,7 +420,7 @@ function App() {
             <tr>
               <th>Incident</th>
               <th>Severity</th>
-              <th>Source device</th>
+              <th>Source endpoint</th>
               <th>Events</th>
               <th>Status</th>
               <th>Last seen</th>
@@ -469,6 +484,7 @@ function App() {
                     <button className={"case " + (r.alert ? "flag" : "")}>
                       {r.title}
                     </button>
+                    {r.model_mode === "shadow" && <small>ML: {shadowLabel(r.shadow_status)}</small>}
                   </td>
                 </tr>
               ))}
@@ -527,7 +543,7 @@ function App() {
         value={minutes}
         onChange={(e) => setMinutes(Number(e.target.value))}
       >
-        {[15, 30, 60].map((n) => (
+        {[5, 15, 30, 60].map((n) => (
           <option value={n} key={n}>
             Last {n} min
           </option>
@@ -551,7 +567,7 @@ function App() {
       target: "Traffic",
     },
     {
-      name: "Data transferred",
+      name: source === "live" ? "Observed bytes" : "Data transferred",
       value: bytes(events.reduce((n, e) => n + e.bytes, 0)),
       Icon: ChartNoAxesCombined,
       color: "#6087f4",
@@ -559,7 +575,7 @@ function App() {
       target: "Traffic",
     },
     {
-      name: "Devices seen",
+      name: "IP endpoints",
       value: hosts.length,
       Icon: Monitor,
       color: "#9970dc",
@@ -597,14 +613,28 @@ function App() {
         <small>
           {date(r.ts)} · {r.proto} · {bytes(r.bytes)} · {r.collector}
         </small>
+        {r.capture_state && <p>Capture state: {r.capture_state}. Zero payload bytes can occur in normal TCP control packets.</p>}
+        {source === "live" && currentPolicy && r.policy !== currentPolicy && (
+          <div className="warning">Earlier detection policy. Reassess this finding before using its severity or recommendation.</div>
+        )}
         <h3>What triggered this?</h3>
         {r.evidence.length ? (
           r.evidence.map((s, i) => <p key={i}>{s}</p>)
         ) : (
           <p>No detector raised a flag for this observation.</p>
         )}
+        {!!r.context?.length && (
+          <>
+            <h3>Context for review</h3>
+            {r.context.map((s, i) => <p key={i}>{s}</p>)}
+          </>
+        )}
         {r.model && (
           <>
+            {r.model_mode === "shadow" && (
+              <p><b>Research model in shadow mode</b> · {shadowLabel(r.shadow_status)}.
+                Unvalidated on captured traffic. This score does not trigger incidents or quarantine suggestions.</p>
+            )}
             <small>
               Model {r.model} · OOD p-value {r.p?.toFixed(4)}
             </small>
@@ -612,8 +642,10 @@ function App() {
               <>
                 <h3>Top contributors · {r.top_class}</h3>
                 <p>
-                  TreeSHAP contributions to the classifier’s top class, before
-                  rule and behaviour overrides.
+                  TreeSHAP contributions to the classifier’s top class.
+                  {r.model_mode === "shadow"
+                    ? " Diagnostic evidence only."
+                    : " Shown before rule and behaviour overrides."}
                 </p>
                 {r.shap.map(([name, v]) => (
                   <div key={name} className="pair">
@@ -806,6 +838,21 @@ function App() {
               <button onClick={() => openModal("help")}>Setup guide</button>
             </div>
           )}
+          {currentPolicy && (
+            <div className="warning">
+              <ShieldCheck />
+              <span>
+                Live evidence policy · {showEarlier ? "Including earlier findings for review." : "Showing current-policy records only."}
+                {" "}ML is unvalidated on captured traffic and runs in shadow mode.
+                {" "}Earlier records retained ({earlierEvents} sampled flows, {earlierCases} listed incidents).
+              </span>
+              {(earlierEvents > 0 || earlierCases > 0 || showEarlier) && (
+                <button onClick={() => setShowEarlier(!showEarlier)}>
+                  {showEarlier ? "Current policy only" : "Show earlier records"}
+                </button>
+              )}
+            </div>
+          )}
           {data.total > 1000 && (
             <div className="warning">
               Traffic and topology use the latest 1,000 of {data.total} hourly
@@ -834,6 +881,12 @@ function App() {
                   </button>
                 ))}
               </div>
+              {source === "live" && (
+                <p className="small">
+                  {localEndpoints} private/local-range IP endpoints · {hosts.length - localEndpoints} other IP endpoints.
+                  {" "}Includes Internet peers observed by the sensor. This is not a router client inventory. For packet captures, bytes count transport payload, not wire traffic.
+                </p>
+              )}
               <div className="charts">
                 <Traffic events={events} anchor={anchor} minutes={minutes} />
                 <Donut
@@ -943,13 +996,14 @@ function App() {
             <section className="panel">
               <div className="panelhead">
                 {find}
-                <span className="small">Includes external peers</span>
+                <span className="small">Observed IP addresses, including external peers; not a connected-device list</span>
               </div>
               <div className="scroll">
                 <table>
                   <thead>
                     <tr>
                       <th>Address</th>
+                      <th>Address scope</th>
                       <th>Flows</th>
                       <th>Volume</th>
                       <th>Peak source risk</th>
@@ -971,6 +1025,7 @@ function App() {
                           <td>
                             <button className="case mono">{ip(h.addr)}</button>
                           </td>
+                          <td>{localRange(h.addr) ? "Private / local range" : "Other / external range"}</td>
                           <td>{h.rows.length}</td>
                           <td>{bytes(h.volume)}</td>
                           <td>
@@ -988,7 +1043,7 @@ function App() {
                 </table>
               </div>
               {!hosts.some((h) => search(ip(h.addr))) && (
-                <Empty>No matching devices</Empty>
+                <Empty>No matching endpoints</Empty>
               )}
             </section>
           )}
@@ -999,7 +1054,7 @@ function App() {
                   <div className="panelhead">
                     <h2>Connections</h2>
                     <select
-                      aria-label="Focus device"
+                      aria-label="Focus endpoint"
                       className="btn"
                       value={focus.addr}
                       onChange={(e) => setPeer(e.target.value)}
@@ -1141,8 +1196,17 @@ function App() {
                 <p>
                   {source === "demo"
                     ? "This workspace uses illustrative events. Connect to your local service to inspect training runs."
-                    : "Full feature flows support XGBoost, Mondrian prediction sets and the OOD gate. Zeek records use rules and behaviour only."}
+                    : source === "live"
+                      ? "The live evidence policy uses observed connection attempts and explicit rules. The active CIC model scores full features in shadow mode until live feature compatibility and detection quality are validated."
+                      : "CIC feature replay supports XGBoost, Mondrian prediction sets and the OOD gate. Packet captures use the conservative evidence policy with shadow scoring; Zeek records use rules and behaviour only."}
                 </p>
+                {source === "live" && shadowEvents.length > 0 && (
+                  <p>
+                    Shadow-scored sample: {shadowEvents.length} observations ·{" "}
+                    {shadowEvents.filter((e) => e.shadow_status?.startsWith("unknown")).length} outside / uncertain reference.
+                    These counts measure model novelty, not confirmed attacks.
+                  </p>
+                )}
                 <p>
                   Run a local smoke test with{" "}
                   <code>python train.py --synthetic --autoencoder</code>.
@@ -1397,8 +1461,8 @@ function App() {
           <code className="block">python capture.py --iface eth0</code>
           <p>
             Connect to Live sensor. If no recent flow has arrived, coverage is
-            unknown. The local engine starts with rules and behaviour until a
-            real model is activated.
+            unknown. Live packet evidence drives findings. The CIC model, when
+            activated, provides shadow diagnostics until validated for capture.
           </p>
           <a
             href="https://github.com/rahul-kumar-362/Botnet-X"
@@ -1486,7 +1550,7 @@ function App() {
             className="btn"
             disabled={mask}
             onClick={() => {
-              save("botnet-x-" + source, { ...data, events, minutes });
+              save("botnet-x-" + source, { ...data, events, incidents, minutes, currentOnly });
               close();
               toast("Export prepared");
             }}

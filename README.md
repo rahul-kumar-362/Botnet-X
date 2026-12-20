@@ -1,8 +1,8 @@
 # Botnet-X
 
-A local network monitoring and incident review console. Open a flagged connection, inspect the evidence, compare activity across devices and record a decision. The browser starts with sample data. You choose when to connect to a private workspace.
+A local network monitoring and incident review console. Open a flagged connection, inspect the evidence, compare activity across IP endpoints and record a decision. The browser starts with sample data. You choose when to connect to a private workspace.
 
-**0.1 · Local preview** · No cloud account or paid API required. Quarantine is a simulation. Keep the service on loopback. This build has not been validated for unattended production use.
+**0.1 · Local preview · Live evidence policy v2** · No cloud account or paid API required. Quarantine is a simulation. Keep the service on loopback. This build has not been validated for unattended production use.
 
 ## Start here
 
@@ -53,27 +53,27 @@ python capture.py --zeek conn.ndjson
 python capture.py --iface eth0
 ~~~
 
-The live collector requires Ethernet IPv4 TCP/UDP traffic and a suitable interface. It observes only what reaches that interface. It does not discover all devices on a switched network. No packet payloads are stored in the incident database. Addresses, metadata, notes and exported files can be sensitive.
+The live collector requires Ethernet IPv4 TCP/UDP traffic and a suitable interface. It observes only what reaches that interface. It does not discover all devices on a switched network. No packet payloads are stored in the incident database. Observed byte totals for packet capture count transport payload, not wire traffic. The IP endpoint total includes remote Internet peers, not just LAN clients. Addresses, metadata, notes and exported files can be sensitive.
 
 ## How decisions are made
 
 ~~~mermaid
 flowchart LR
-  A[Local capture or PCAP] --> B[34 flow features]
-  Z[Zeek connection records] --> C[Rules and host behaviour]
-  B --> C
-  B --> D[Optional XGBoost and Mondrian sets]
-  D --> E[kNN and GMM novelty gate]
-  E --> F[Risk and evidence]
-  C --> F
-  F --> G[Cross-host correlation]
-  G --> H[SQLite or PostgreSQL]
+  A[Packet capture / PCAP] --> B[Features and observed TCP reply state]
+  B --> C[Capture evidence policy]
+  B --> D[Optional CIC model in shadow]
+  R[CIC feature replay] --> E[Classifier and novelty gate]
+  Z[Zeek replay] --> F[Research rules and behaviour]
+  E --> F
+  C --> H[SQLite or PostgreSQL]
+  D --> H
+  F --> H
   H --> I[React investigation console]
   I --> J[Notes and simulated response]
   J --> H
 ~~~
 
-Rules and temporal analysis work without a trained model. The watchlist reads one IP per line from `data/indicators.txt` at startup. With a compatible model, the console shows per-flow prediction evidence, native TreeSHAP contributions for the classifier's leading class, and an expected-cost recommendation. A flag is a reason to investigate. It does not prove compromise.
+The live capture policy flags observed unsuccessful TCP connection patterns, sustained SYN-rate evidence and local watchlist matches. Successful web connections to many servers, partial packet windows, periodic traffic and model novelty alone do not create live incidents. The watchlist reads one IP per line from `data/indicators.txt` at startup. The trained CIC model remains available for feature replay with its TreeSHAP and expected-cost evidence. On captured traffic it runs in **shadow mode**, providing diagnostic scores without creating incidents or recommending quarantine. Capture feature parity and live accuracy have not been established. A flag is a reason to investigate, not proof of compromise. An unflagged flow is not guaranteed safe. See the operations guide for the current-policy filter and optional diagnostics.
 
 - [Operations, permissions, backup and limitations](docs/operations.md)
 - [Model training, evaluation and research scope](docs/research.md)

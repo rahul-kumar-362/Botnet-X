@@ -18,6 +18,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 from core.detector import Detector, Flow, active_bundle, indicators
+from core.live import CAPTURE_POLICY
 from core.store import Conflict, Store
 from core.monitor import population_shift
 
@@ -55,7 +56,7 @@ def create_app(db_url=None, tokens=None):
     store = Store(db_url or os.getenv("BX_DATABASE_URL", "sqlite:///data/console.db"))
     bundle = active_bundle()
     detectors = {
-        source: Detector(bundle, indicators()) for source in ("live", "replay")
+        source: Detector(bundle, indicators(), live=source == "live") for source in ("live", "replay")
     }
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.state.store = store
@@ -147,6 +148,7 @@ def create_app(db_url=None, tokens=None):
             shift=population_shift(result["events"]),
             reports=reports,
             model=bundle["report"] if bundle else None,
+            capture_policy=CAPTURE_POLICY if source == "live" else None,
             watch=len(detectors[source].watch),
             ollama=bool(os.getenv("BX_OLLAMA_MODEL")),
         )

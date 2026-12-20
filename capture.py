@@ -20,12 +20,16 @@ import dpkt
 from socket import inet_ntoa
 
 API = "http://127.0.0.1:8765/api/flows/"
+diagnostic_writer = None
+diagnostic_count = 0
+DIAGNOSTIC_LIMIT = 2000
 
 
 def _empty_flow():
     return dict(
         src=None,
         dst=None,
+        sport=0,
         dport=0,
         t=[],
         ft=[],
@@ -40,6 +44,9 @@ def _empty_flow():
         urg=0,
         win_fwd=-1,
         win_bwd=-1,
+        initial_syn=False,
+        reverse_syn_ack=False,
+        reverse_rst=False,
     )
 
 
@@ -59,24 +66,38 @@ def on_packet(ts, raw):
         return
     tcp = isinstance(seg, dpkt.tcp.TCP)
     dport = seg.dport
+    flags = int(seg.flags) if tcp else 0
+    syn_start = tcp and bool(flags & dpkt.tcp.TH_SYN) and not bool(
+        flags & (dpkt.tcp.TH_ACK | dpkt.tcp.TH_RST | dpkt.tcp.TH_FIN)
+    )
     k = (tuple(sorted([(src, seg.sport), (dst, dport)])), "TCP" if tcp else "UDP")
     ts = float(ts)
-    if k in flows and (
-        ts - flows[k]["t"][-1] > 5
-        or ts - flows[k]["t"][0] >= 60
-        or len(flows[k]["t"]) >= 4096
-    ):
-        emit(flows.pop(k))
+    if k in flows:
+        old = flows[k]
+        if ts - old["t"][-1] > 5:
+            emit(flows.pop(k), "idle")
+        elif (
+            ts - old["t"][0] >= 60 or len(old["t"]) >= 4096
+            or (syn_start and (not old["initial_syn"] or old["reverse_syn_ack"] or old["reverse_rst"]))
+        ):
+            emit(flows.pop(k), "partial")
     if len(flows) >= 8192 and k not in flows:
-        emit(flows.pop(next(iter(flows))))
+        emit(flows.pop(next(iter(flows))), "partial")
     f = flows[k]
     f["proto"] = k[1]
     if f["src"] is None:
-        f["src"], f["dst"], f["dport"] = src, dst, dport
+        # A first-observed SYN-ACK identifies the probable server, but the
+        # initial SYN was not captured. Midstream slices remain partial.
+        if tcp and flags & dpkt.tcp.TH_SYN and flags & dpkt.tcp.TH_ACK:
+            f["src"], f["dst"], f["sport"], f["dport"] = dst, src, dport, seg.sport
+        else:
+            f["src"], f["dst"], f["sport"], f["dport"] = src, dst, seg.sport, dport
+        f["initial_syn"] = bool(syn_start)
     f["t"].append(ts)
     plen = len(seg.data)
 
-    if src == f["src"]:
+    forward = (src, seg.sport) == (f["src"], f["sport"])
+    if forward:
         f["ft"].append(ts)
         f["f_lens"].append(plen)
         if tcp and f["win_fwd"] == -1:
@@ -88,7 +109,11 @@ def on_packet(ts, raw):
             f["win_bwd"] = int(seg.win)
 
     if tcp:
-        flags = int(seg.flags)
+        if not forward:
+            if flags & dpkt.tcp.TH_SYN and flags & dpkt.tcp.TH_ACK:
+                f["reverse_syn_ack"] = True
+            if flags & dpkt.tcp.TH_RST:
+                f["reverse_rst"] = True
         f["fin"] += int(bool(flags & 0x01))
         f["syn"] += int(bool(flags & 0x02))
         f["rst"] += int(bool(flags & 0x04))
@@ -111,7 +136,7 @@ def _iat_stats(times):
     return float(gaps.mean()), float(gaps.std()), float(gaps.max()), float(gaps.min())
 
 
-def summarize(f):
+def summarize(f, end="partial"):
     t = np.asarray(f["t"], dtype=float)
     dur = max(float(t.max() - t.min()), 1e-3)
     fp, bp = len(f["f_lens"]), len(f["b_lens"])
@@ -161,12 +186,21 @@ def summarize(f):
         init_win_fwd=f["win_fwd"],
         init_win_bwd=f["win_bwd"],
     )
+    state = "datagram" if f["proto"] == "UDP" else "partial"
+    if f["proto"] == "TCP" and f["initial_syn"]:
+        if f["reverse_syn_ack"]:
+            state = "responded"
+        elif f["reverse_rst"]:
+            state = "refused"
+        elif end == "idle" and bp == 0 and fp == f["syn"] and f["ack"] == 0 and fb == 0:
+            state = "unanswered"
     return dict(
         src=f["src"],
         dst=f["dst"],
         features=feats,
         proto=f["proto"],
         collector="scapy",
+        capture_state=state,
         ts=float(t.max()),
     )
 
@@ -188,8 +222,20 @@ def send(row):
         return
 
 
-def emit(f):
-    send(summarize(f))
+def emit(f, end="partial"):
+    global diagnostic_count
+    row = summarize(f, end)
+    send(row)
+    if diagnostic_writer is not None and diagnostic_count < DIAGNOSTIC_LIMIT:
+        # Optional local feature-only observation sample. Credentials, IP
+        # addresses, host names, wall-clock timestamps and payload are omitted.
+        diagnostic_writer.write(json.dumps({
+            "features": row["features"],
+            "capture_state": row["capture_state"],
+            "proto": row["proto"],
+        }, allow_nan=False) + "\n")
+        diagnostic_writer.flush()
+        diagnostic_count += 1
 
 
 def zeek(row):
@@ -218,8 +264,9 @@ def zeek(row):
 def flush(all_flows=False):
     now = time.time()
     for k in sorted(flows, key=lambda key: flows[key]["t"][-1]):
-        if all_flows or now - flows[k]["t"][-1] > 5:
-            emit(flows.pop(k))
+        idle = now - flows[k]["t"][-1] > 5
+        if all_flows or idle:
+            emit(flows.pop(k), "idle" if idle and not all_flows else "partial")
 
 
 if __name__ == "__main__":
@@ -230,7 +277,13 @@ if __name__ == "__main__":
     group.add_argument("--iface")
     group.add_argument("--pcap")
     group.add_argument("--zeek", help="Zeek conn.log in JSON Lines format")
+    ap.add_argument(
+        "--diagnostics", type=Path,
+        help="Optional live feature-only JSONL file (new file, max 2000 observations)",
+    )
     args = ap.parse_args()
+    if args.diagnostics and not args.iface:
+        ap.error("--diagnostics requires --iface")
     mode = "live" if args.iface else "replay"
     key = (
         os.getenv("BX_SENSOR_KEY")
@@ -257,12 +310,16 @@ if __name__ == "__main__":
                         marker = float(ts)
                         for k in sorted(flows, key=lambda key: flows[key]["t"][-1]):
                             if marker - flows[k]["t"][-1] > 5:
-                                emit(flows.pop(k))
+                                emit(flows.pop(k), "idle")
                     on_packet(ts, pkt)
             flush(True)
         else:
             from scapy.all import sniff
 
+            if args.diagnostics:
+                diagnostic_writer = args.diagnostics.open("x", encoding="utf-8")
+                print("Private feature diagnostics:", args.diagnostics, flush=True)
+            print("Passively observing:", args.iface, flush=True)
             try:
                 while True:
                     sniff(
@@ -275,4 +332,9 @@ if __name__ == "__main__":
             except KeyboardInterrupt:
                 pass
             finally:
-                flush(True)
+                try:
+                    flush(True)
+                finally:
+                    if diagnostic_writer is not None:
+                        diagnostic_writer.close()
+                        print(f"Saved {diagnostic_count} feature-only observations.")

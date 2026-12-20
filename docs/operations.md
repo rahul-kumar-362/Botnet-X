@@ -38,8 +38,22 @@ The local database grows until you prune. Example: `python manage.py prune repla
 
 - The traffic selector affects metrics, topology and charts. Incident views use the latest 200 cases with unresolved cases first, across all dates. Traffic views sample the latest 1,000 observations of the last hour. Timelines show 50 recent retained events. Audit views show the last 100 entries. The data export is a snapshot, not a backup.
 - Presentation mode hides addresses and notes in the UI. It is not access control. The browser still receives private data. JSON export is disabled while masking.
-- A source and finding within ten minutes merge into an unresolved incident. New events after resolution open a fresh incident. Temporal state lives in memory and resets after a restart or a large timestamp reversal. Review imports in timestamp order. Re-importing the same file creates new observations. Recordings share the replay workspace.
-- The 90-second tracker retains at most 1,024 records per source and 4,096 hosts. Three hosts with periodic flows to a shared endpoint trigger a coordination flag. Scheduled jobs and shared infrastructure can also produce this signal.
-- Full-feature capture uses approximate packet accounting and bounded sessions. The sensor submits observations synchronously. Busy links can lose traffic. Zeek import expects JSON Lines with IP byte and packet counts and bypasses ML. Never infer safety from missing observations.
+- A source and finding under the same detection policy within ten minutes merge into an unresolved incident. New events after resolution open a fresh incident. Temporal state lives in memory and resets after a restart or a large timestamp reversal. Review imports in timestamp order. Re-importing the same file creates new observations. Recordings share the replay workspace.
+- The trackers retain at most 1,024 records per source and 4,096 sources. The CIC and Zeek replay research tracker keeps its original temporal behaviour. Live and packet-capture replay instead use capture-v2, based on observed TCP attempts. Responses do not count as failed attempts; partial windows and UDP lack equivalent handshake evidence. Periodic responded connections are context only. Failed connections can be normal or reflect lost capture packets, and the policy can miss threats that use successful connections.
+- Full-feature capture uses transport payload byte counts, bounded sessions and approximate direction and timing. Zero payload bytes can describe TCP control packets. The sensor submits observations synchronously. Busy links can lose traffic. Zeek import expects JSON Lines with IP byte and packet counts and bypasses ML. Never infer safety from missing observations.
 - Quarantine plans and expected-cost decisions have no effect on the network. Withdraw a plan before resolving its incident. There is no operating-system firewall adapter.
 - To enable local draft summaries, install and start Ollama on the same machine and set BX_OLLAMA_MODEL to a locally available model name before starting the native service. Up to eight events' findings, protocol, port, risk and model evidence go to loopback. IP addresses and notes are omitted. Verify generated text manually. The assistant cannot take actions. This integration is optional and disabled by default.
+
+## Capture-v2 rollout
+
+Stop the collector before stopping the service. Back up the database and update the backend, collector and frontend together. Restart both. Previously retained observations and incidents are not deleted or relabelled. Live views show current-policy records by default; use **Show earlier records** to inspect previous-policy results, and use the time selector for fresh activity. The counts refer to the bounded snapshot rather than all historical records. Review previous alerts before making response decisions.
+
+The IP endpoint card counts observed unique source and destination addresses. Local/private address classification is not a router inventory. A workstation capture cannot enumerate all Wi-Fi clients.
+
+For optional diagnostic sampling on a network you administer, use:
+
+~~~sh
+python capture.py --iface eth0 --diagnostics data/live-baseline.jsonl
+~~~
+
+The diagnostic file is created locally (use a new filename each time). It contains up to 2,000 observations with protocol, observed reply state and numeric flow features, but no addresses, absolute timestamps, credentials or packet payloads. Keep it private; traffic characteristics can still be sensitive. A normal-activity sample is not proof that traffic is benign, and must not be automatically used as a training label.

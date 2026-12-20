@@ -18,6 +18,11 @@ export type EventRow = {
   top_class?: string;
   recommendation?: string;
   model?: string;
+  policy?: string;
+  capture_state?: string;
+  model_mode?: "shadow" | "rules";
+  shadow_status?: string;
+  context?: string[];
 };
 export type Incident = {
   id: number;
@@ -68,6 +73,7 @@ export type Snapshot = {
   role: string;
   reports: Report[];
   model: Report | null;
+  capture_policy?: string | null;
   shift?: {
     psi: number;
     review: boolean;
@@ -111,6 +117,18 @@ export const ago = (a: number, t: number) => {
         : Math.floor(n / 86400) + "d ago";
 };
 export const caseId = (id: number) => "BX-" + String(id).padStart(4, "0");
+export const localRange = (address: string) => {
+  const a = address.toLowerCase();
+  if (a.includes(":")) {
+    return a === "::1" || /^(fc|fd|fe[89ab])/.test(a);
+  }
+  const [x, y] = a.split(".").map(Number);
+  return x === 10 || x === 127 || (x === 192 && y === 168)
+    || (x === 172 && y >= 16 && y <= 31) || (x === 169 && y === 254);
+};
+export const shadowLabel = (status?: string) =>
+  status?.startsWith("unknown") ? "Outside / uncertain reference"
+    : status === "ambiguous" ? "Ambiguous reference" : "Within reference";
 export const playbook = (title: string) =>
   /periodic|bot|beacon/i.test(title)
     ? "Check whether the device runs a scheduled service. Compare its destination with approved software and review other hosts contacting the same peer."

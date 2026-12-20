@@ -11,7 +11,7 @@ def population_shift(events):
         return None
 
     def key(e):
-        return (e["collector"], e.get("model"))
+        return (e["collector"], e.get("model"), e.get("policy"))
 
     recent = [e for e in events if key(e) == key(events[0])][:400]
     if len(recent) < 400:

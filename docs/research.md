@@ -37,12 +37,12 @@ The CIC MachineLearningCSV files omit source/destination addresses, protocol and
 - The leave-one-family-out temporal exercise assigns synthetic hosts and timing to a subset of records. Its result is specific to that scenario. The cost matrix is illustrative. Costs are not money or measured savings.
 - Conformal coverage depends on exchangeability. The low-count fallback is heuristic. The OOD tail rank reuses calibration statistics. Do not claim universal coverage or guaranteed detection.
 - TreeSHAP explains the highest-scoring classifier class, which may differ from the final finding after rule or temporal overrides. The 0–100 score combines smoothed risk and finding-specific minimums. It is not a calibrated probability.
-- The Model lab compares two consecutive 200-flow samples for the latest collector and model using a smoothed flow-size population stability index. A threshold of 0.25 is a review heuristic. It neither proves accuracy loss nor triggers retraining.
+- The Model lab compares two consecutive 200-flow samples for the latest collector, model and detection policy using a smoothed flow-size population stability index. A threshold of 0.25 is a review heuristic. It neither proves accuracy loss nor triggers retraining.
 - The offline hybrid-learning experiment is distinct from automatic feedback training. No case note becomes training data. No external benchmark scores have been copied into the product.
 
 ## Release gates still open
 
-Validate collector feature parity, chronological and host-disjoint holdouts, other datasets, false alarms per hour and analyst feedback before model promotion in operational settings. Measure dropped flows, end-to-end latency and resource use on actual target hardware. Graph neural networks, automatic model promotion and enforcement remain outside this release.
+The CIC classifier and novelty gate run in shadow mode for live and packet-capture observations. Their scores do not contribute to live host risk, incidents or response recommendations. The separate capture-v2 policy uses observed packet evidence. Validate collector feature parity, chronological and host-disjoint holdouts, other datasets, false alarms per hour and analyst feedback before enabling ML-based operational alerts. Measure dropped flows, end-to-end latency and resource use on actual target hardware. Graph neural networks, automatic model promotion and enforcement remain outside this release.
 
 ## Running on a laptop
 

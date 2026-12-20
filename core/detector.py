@@ -13,6 +13,7 @@ from core.schema import FEATURES, DISCRETE_COLS
 from core.engine import Engine
 from core.behaviour import BehaviourTracker
 from core.rules import evaluate_rules
+from core.live import CAPTURE_POLICY, CaptureTracker, capture_rules
 
 
 class Flow(BaseModel):
@@ -21,6 +22,7 @@ class Flow(BaseModel):
     dst: IPvAnyAddress
     proto: Literal["TCP", "UDP"]
     collector: Literal["scapy", "zeek", "flow"] = "flow"
+    capture_state: Literal["responded", "refused", "unanswered", "partial", "datagram"] | None = None
     ts: float = Field(default_factory=time.time, gt=0, lt=4102444800)
     features: dict[str, float] = Field(max_length=34)
     uid: str = Field(min_length=8, max_length=100, pattern=r"^[a-zA-Z0-9_.:-]+$")
@@ -53,6 +55,24 @@ class Flow(BaseModel):
                 raise ValueError("Expected integer counts")
         if self.features["dst_port"] > 65535:
             raise ValueError("Bad port")
+        s, f = self.capture_state, self.features
+        if s is not None:
+            if self.collector != "scapy" or (s == "datagram") != (self.proto == "UDP"):
+                raise ValueError("Capture state requires matching packet collector and protocol")
+            if s == "unanswered" and (
+                f["bwd_pkts"] != 0 or f["syn_cnt"] < 1
+                or f["syn_cnt"] != f["fwd_pkts"] or f["ack_cnt"] != 0
+                or f["fwd_bytes"] != 0
+            ):
+                raise ValueError("Unanswered attempt needs observed SYN-only traffic without replies")
+            if s == "refused" and (
+                f["bwd_pkts"] < 1 or f["rst_cnt"] < 1 or f["syn_cnt"] < 1
+            ):
+                raise ValueError("Refused attempt requires SYN and reply evidence")
+            if s == "responded" and (
+                f["bwd_pkts"] < 1 or f["syn_cnt"] < 2 or f["ack_cnt"] < 1
+            ):
+                raise ValueError("Responded attempt requires observed SYN and SYN-ACK")
         return self
 
 
@@ -97,9 +117,11 @@ NAMES = {
 
 
 class Detector:
-    def __init__(self, bundle=None, watch=None):
+    def __init__(self, bundle=None, watch=None, live=False):
         self.engine = Engine(bundle) if bundle is not None else None
         self.tracker = self.engine.tracker if self.engine else BehaviourTracker()
+        self.capture_tracker = CaptureTracker()
+        self.live = live
         self.watch = watch or set()
         self.peers = deque(maxlen=4096)
         self.clock = 0.0
@@ -110,6 +132,7 @@ class Detector:
         ts = flow.ts
         if self.clock - ts > 90:  # Starting a new offline time segment
             self.tracker.reset()
+            self.capture_tracker.reset()
             self.peers.clear()
             self.clock = ts
         self.clock = max(self.clock, ts)
@@ -125,6 +148,8 @@ class Detector:
             collector=flow.collector,
             uid=flow.uid,
         )
+        if self.live or flow.collector == "scapy":
+            return self.score_capture(flow, row)
         if ml:
             r = self.engine.process(f, src, dst, self.clock)
             flags = r["behaviour"]
@@ -183,6 +208,60 @@ class Detector:
                 else 45
             )
             score = max(score, minimum)
+        return dict(
+            **row,
+            risk=score,
+            title=name or "Observed flow",
+            alert=bool(name),
+            evidence=reasons,
+            flags=flags,
+            rule=rule,
+        )
+
+    def score_capture(self, flow, row):
+        """Capture-backed alerts require packet evidence; CIC model stays in shadow."""
+        f, src, dst = flow.features, row["src"], row["dst"]
+        state = flow.capture_state or "partial"
+        flags, reasons, context = self.capture_tracker.assess(
+            src, dst, self.clock, f, state
+        )
+        rule, rule_reasons, rule_context = capture_rules(f, flow.proto, state)
+        reasons.extend(rule_reasons)
+        context.extend(rule_context)
+        risk = self.capture_tracker.record_outcome(
+            src, "known", 0, 0, flags, bool(rule)
+        )
+        name = NAMES[rule] if rule else NAMES[flags[0]] if flags else ""
+        if dst in self.watch:
+            name = "Watchlist match"
+            reasons.append("Destination appears in the local indicator list.")
+        score = round(risk * 100)
+        if name:
+            score = max(score, 90 if name == "Watchlist match" else 75 if rule else 55)
+        row.update(
+            policy=CAPTURE_POLICY,
+            capture_state=state,
+            model_mode="rules",
+            context=context,
+        )
+        if self.engine is not None and flow.collector != "zeek":
+            b = self.engine.b
+            X = pd.DataFrame([f])[b["features"]]
+            g = model.gate(b, X)[0]
+            k = int(g["proba"].argmax())
+            row.update(
+                model=b["report"]["id"],
+                model_mode="shadow",
+                shadow_status=g["status"],
+                p=g["ood_pval"],
+                confidence=float(g["proba"][k]),
+                top_class=b["class_names"][k],
+            )
+            if name or g["status"] != "known" or k != 0:
+                _, contrib = model.explain(b, X)
+                row["shap"] = sorted(
+                    contrib.items(), key=lambda item: abs(item[1]), reverse=True
+                )[:5]
         return dict(
             **row,
             risk=score,

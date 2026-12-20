@@ -114,6 +114,8 @@ class Store:
                             cases.c.source == source,
                             cases.c.src == row["src"],
                             cases.c.title == row["title"],
+                            func.coalesce(cases.c.latest["policy"].as_string(), "legacy")
+                            == row.get("policy", "legacy"),
                             cases.c.state != "Resolved",
                             cases.c.ts.between(row["ts"] - 600, row["ts"] + 600),
                         )
