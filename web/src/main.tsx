@@ -1,0 +1,1609 @@
+import React, { useState, useEffect, useRef } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  LayoutDashboard,
+  ShieldAlert,
+  Activity,
+  Monitor,
+  Network,
+  FlaskConical,
+  History,
+  Settings,
+  ChevronDown,
+  ChevronRight,
+  ArrowRight,
+  ShieldCheck,
+  Search,
+  Sun,
+  Moon,
+  Menu,
+  X,
+  Download,
+  Clock3,
+  ArrowUpRight,
+  Radio,
+  RefreshCw,
+  LogOut,
+  FileText,
+  Eye,
+  EyeOff,
+  Check,
+  TriangleAlert,
+  ChartNoAxesCombined,
+  Server,
+  PanelLeftClose,
+  PanelLeftOpen,
+  BookOpen,
+  Shield,
+  Layers,
+  Inbox,
+} from "lucide-react";
+import "@fontsource-variable/inter/index.css";
+import "@fontsource-variable/jetbrains-mono/index.css";
+import {
+  Source,
+  Snapshot,
+  EventRow,
+  Incident,
+  Log,
+  Timeline,
+  api,
+  demo,
+  save,
+  caseId,
+  playbook,
+  levels,
+  severity,
+  ago,
+  date,
+  bytes,
+} from "./data";
+import { Traffic, Donut, Spark } from "./charts";
+import "./style.css";
+const pages = [
+  "Overview",
+  "Incidents",
+  "Traffic",
+  "Devices",
+  "Network map",
+  "Response",
+  "Model lab",
+  "Audit log",
+  "Settings",
+] as const;
+type Page = (typeof pages)[number];
+const icons = [
+  LayoutDashboard,
+  ShieldAlert,
+  Activity,
+  Monitor,
+  Network,
+  ShieldCheck,
+  FlaskConical,
+  History,
+  Settings,
+];
+const staticDemo = import.meta.env.MODE === "demo";
+const sources = {
+  demo: "Demo workspace",
+  live: "Live workspace",
+  replay: "Replay workspace",
+};
+const err = (e: unknown) => (e instanceof Error ? e.message : "Request failed");
+function Brand() {
+  return (
+    <div className="brand">
+      <svg
+        width="34"
+        height="38"
+        viewBox="0 0 36 40"
+        fill="none"
+        aria-hidden="true"
+      >
+        <path
+          d="M18 2 33 8v11q0 11-15 19Q3 30 3 19V8Z"
+          stroke="#43debf"
+          strokeWidth="2.6"
+          strokeLinejoin="round"
+        />
+        <path d="m10 12 15 15m-14 0 15-15" stroke="#48e2c2" strokeWidth="3.6" />
+        <path d="m10 12 6 6m4 4 5 5" stroke="white" strokeWidth="3.6" />
+      </svg>
+      Botnet<span>-X</span>
+    </div>
+  );
+}
+function Empty({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="empty">
+      <Inbox size={26} />
+      {children}
+    </div>
+  );
+}
+function Badge({ value }: { value: string }) {
+  return (
+    <span className={"badge " + value.split(" ")[0]}>
+      <i />
+      {value}
+    </span>
+  );
+}
+function Drawer({
+  title,
+  close,
+  children,
+}: {
+  title: string;
+  close: () => void;
+  children: React.ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current!;
+    d.showModal();
+    return () => d.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      onCancel={close}
+      onClick={(e) => {
+        if (e.target === ref.current) close();
+      }}
+      aria-label={title}
+    >
+      <div className="drawer">
+        <div className="panelhead">
+          <h2>{title}</h2>
+          <button className="icon" aria-label="Close" onClick={close}>
+            <X />
+          </button>
+        </div>
+        {children}
+      </div>
+    </dialog>
+  );
+}
+function App() {
+  const [page, setPage] = useState<Page>("Overview"),
+    [data, setData] = useState<Snapshot>(demo),
+    [key, setKey] = useState(""),
+    [auth, setAuth] = useState(""),
+    [notice, setNotice] = useState(""),
+    [problem, setProblem] = useState(""),
+    [modal, setModal] = useState(""),
+    [compact, setCompact] = useState(false),
+    [nav, setNav] = useState(false);
+  const [minutes, setMinutes] = useState(60),
+    [filter, setFilter] = useState(""),
+    [level, setLevel] = useState("All"),
+    [status, setStatus] = useState("All"),
+    [query, setQuery] = useState(""),
+    [max, setMax] = useState(40),
+    [selected, setSelected] = useState<Incident | null>(null),
+    [timeline, setTimeline] = useState<Timeline>({ events: [], history: [] }),
+    [summary, setSummary] = useState(""),
+    [note, setNote] = useState(""),
+    [pending, setPending] = useState(false),
+    [drawerErr, setDrawerErr] = useState("");
+  const [dark, setDark] = useState(
+      () => localStorage.getItem("bx-theme") === "dark",
+    ),
+    [mask, setMask] = useState(false),
+    [peer, setPeer] = useState(""),
+    [flow, setFlow] = useState<EventRow | null>(null);
+  const { source, anchor, incidents, role } = data;
+  const active = incidents.filter((c) => c.state !== "Resolved");
+  const events = data.events.filter((r) => r.ts >= anchor - minutes * 60);
+  const addresses = [
+    ...new Set(
+      data.events
+        .flatMap((e) => [e.src, e.dst])
+        .concat(incidents.flatMap((c) => [c.src, c.latest.dst])),
+    ),
+  ];
+  const ip = (a: string) => (mask ? "Host " + (addresses.indexOf(a) + 1) : a);
+  const byHost = new Map<string, EventRow[]>();
+  for (const row of events) {
+    for (const address of new Set([row.src, row.dst])) {
+      if (!byHost.has(address)) byHost.set(address, []);
+      byHost.get(address)!.push(row);
+    }
+  }
+  const hosts = Array.from(byHost, ([addr, rows]) => ({
+    addr,
+    rows,
+    risk: Math.max(0, ...rows.filter((e) => e.src === addr).map((e) => e.risk)),
+    volume: rows.reduce((n, r) => n + r.bytes, 0),
+  })).sort((a, b) => b.risk - a.risk || b.volume - a.volume);
+  const stale =
+    source === "live" && (!data.last || data.anchor - data.last > 120);
+  const request = useRef(0);
+  const interaction = useRef(0);
+  function go(p: Page, q = "") {
+    interaction.current++;
+    setPage(p);
+    setFilter(q);
+    setQuery("");
+    setLevel("All");
+    setStatus("All");
+    setModal("");
+    setNav(false);
+    setSelected(null);
+    setMax(40);
+    setFlow(null);
+    setPeer("");
+    window.scrollTo(0, 0);
+  }
+  function toast(s: string) {
+    setNotice(s);
+  }
+  useEffect(() => {
+    if (notice) {
+      const t = setTimeout(() => setNotice(""), 3500);
+      return () => clearTimeout(t);
+    }
+  }, [notice]);
+  useEffect(() => {
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    localStorage.setItem("bx-theme", dark ? "dark" : "light");
+  }, [dark]);
+  useEffect(() => {
+    function hot(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        if (!document.querySelector("dialog")) openModal("search");
+      }
+      if (e.key === "Escape") setNav(false);
+    }
+    window.addEventListener("keydown", hot);
+    return () => window.removeEventListener("keydown", hot);
+  }, []);
+  async function refresh(s: Source = source, k = key, connecting = false) {
+    const id = ++request.current;
+    try {
+      const next =
+        s === "demo" ? demo() : await api<Snapshot>("overview/" + s, k);
+      if (request.current !== id) return;
+      setData(next);
+      setProblem("");
+      if (connecting) {
+        setKey(k);
+        setAuth("");
+        setDrawerErr("");
+        go("Overview");
+        setMask(false);
+        setTimeline({ events: [], history: [] });
+        setNote("");
+        setSummary("");
+      }
+    } catch (e) {
+      if (request.current === id) {
+        if (connecting) setDrawerErr(err(e));
+        else setProblem(err(e));
+      }
+    }
+  }
+  useEffect(() => {
+    if (source !== "demo" && !modal) {
+      const t = setInterval(() => refresh(), 5000);
+      return () => clearInterval(t);
+    }
+  }, [source, key, modal]);
+  function openModal(name: string) {
+    request.current++;
+    setDrawerErr("");
+    setModal(name);
+    setNav(false);
+    setAuth("");
+    setQuery("");
+  }
+  function detail(c: Incident) {
+    interaction.current++;
+    setSelected(c);
+    setNote("");
+    setSummary("");
+    setFlow(null);
+    setTimeline({ events: [], history: [] });
+    openModal("detail");
+  }
+  useEffect(() => {
+    if (!selected || modal !== "detail") return;
+    let ignore = false;
+    if (source === "demo")
+      setTimeline({
+        events: data.events.filter((e) => e.case_id === selected.id),
+        history: data.history.filter((h) => h.case_id === selected.id),
+      });
+    else
+      api<Timeline>("incidents/" + selected.id, key)
+        .then((t) => {
+          if (!ignore) setTimeline(t);
+        })
+        .catch((e) => {
+          if (!ignore) setDrawerErr(err(e));
+        });
+    return () => {
+      ignore = true;
+    };
+  }, [selected, modal]);
+  async function change(action: string) {
+    if (!selected || pending) return;
+    const actionId = interaction.current;
+    setPending(true);
+    setDrawerErr("");
+    try {
+      if (source === "demo") {
+        const c = { ...selected, version: selected.version + 1 };
+        if (action === "Propose") c.plan = "Pending";
+        else if (action === "Approve") c.plan = "Simulated";
+        else if (action === "Withdraw") c.plan = "None";
+        else if (action !== "Note") c.state = action;
+        setData({
+          ...data,
+          incidents: incidents.map((i) => (i.id === c.id ? c : i)),
+          history: [
+            { ts: Date.now() / 1000, case_id: c.id, actor: role, action, note },
+            ...data.history,
+          ],
+        });
+        setSelected(c);
+      } else {
+        await api("incidents/" + selected.id, key, {
+          action,
+          version: selected.version,
+          note,
+        });
+        const next = await api<Snapshot>("overview/" + source, key);
+        if (actionId !== interaction.current) return;
+        setData(next);
+        const c = next.incidents.find((i) => i.id === selected.id);
+        if (c) setSelected(c);
+        else setModal("");
+      }
+      setNote("");
+    } catch (e) {
+      setDrawerErr(err(e));
+    } finally {
+      setPending(false);
+    }
+  }
+  function showEvent(e: EventRow) {
+    const c = incidents.find((i) => i.id === e.case_id);
+    if (c) {
+      detail(c);
+      setFlow(e);
+    } else {
+      setFlow(e);
+      openModal("flow");
+    }
+  }
+  const search = (s: string, q = filter) =>
+    s.toLowerCase().includes(q.trim().toLowerCase());
+  const match = (c: Incident, q = filter) =>
+    search(
+      [c.title, caseId(c.id), ip(c.src), ip(c.latest.dst), c.state].join(" "),
+      q,
+    );
+  function caseTable(items: Incident[]) {
+    return items.length ? (
+      <div className="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Incident</th>
+              <th>Severity</th>
+              <th>Source device</th>
+              <th>Events</th>
+              <th>Status</th>
+              <th>Last seen</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((c) => (
+              <tr key={c.id} onClick={() => detail(c)}>
+                <td>
+                  <button className="case">{c.title}</button>
+                  <small>{caseId(c.id)}</small>
+                </td>
+                <td>
+                  <Badge value={severity(c.risk)} />
+                </td>
+                <td className="mono">{ip(c.src)}</td>
+                <td>{c.count}</td>
+                <td>
+                  <Badge value={c.state} />
+                </td>
+                <td title={date(c.ts)}>{ago(anchor, c.ts)}</td>
+                <td>
+                  <ChevronRight size={16} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    ) : (
+      <Empty>No matching incidents</Empty>
+    );
+  }
+  function eventTable(rows: EventRow[]) {
+    return rows.length ? (
+      <>
+        <div className="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Observed</th>
+                <th>Source</th>
+                <th>Destination</th>
+                <th>Protocol</th>
+                <th>Volume</th>
+                <th>Finding</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.slice(0, max).map((r, i) => (
+                <tr key={i} onClick={() => showEvent(r)}>
+                  <td>{date(r.ts)}</td>
+                  <td className="mono">{ip(r.src)}</td>
+                  <td className="mono">
+                    {ip(r.dst)} · {r.port}
+                  </td>
+                  <td>{r.proto}</td>
+                  <td>{bytes(r.bytes)}</td>
+                  <td>
+                    <button className={"case " + (r.alert ? "flag" : "")}>
+                      {r.title}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {rows.length > max && (
+          <button className="btn more" onClick={() => setMax(max + 40)}>
+            Show more
+          </button>
+        )}
+      </>
+    ) : (
+      <Empty>No observations in this window</Empty>
+    );
+  }
+  function logs(rows: Log[]) {
+    return rows.length ? (
+      rows.map((h, i) => (
+        <div className="log" key={i}>
+          <History size={16} />
+          <div>
+            <b>
+              {caseId(h.case_id)} · {h.action}
+            </b>
+            <small>
+              {date(h.ts)} · {h.actor}
+            </small>
+            {h.note && !mask && <p>{h.note}</p>}
+          </div>
+        </div>
+      ))
+    ) : (
+      <Empty>No review actions yet</Empty>
+    );
+  }
+  const find = (
+    <label className="find">
+      <Search size={16} />
+      <input
+        aria-label="Filter results"
+        value={filter}
+        onChange={(e) => {
+          setFilter(e.target.value);
+          setMax(40);
+        }}
+        placeholder="Filter results…"
+      />
+    </label>
+  );
+  const timeWindow = (
+    <label className="btn time">
+      <Clock3 />
+      <select
+        aria-label="Traffic window"
+        value={minutes}
+        onChange={(e) => setMinutes(Number(e.target.value))}
+      >
+        {[15, 30, 60].map((n) => (
+          <option value={n} key={n}>
+            Last {n} min
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+  const buckets = Array.from({ length: 20 }, (_, i) =>
+    events.filter(
+      (r) =>
+        Math.min(19, Math.floor(20 - (anchor - r.ts) / (minutes * 3))) === i,
+    ),
+  );
+  const metrics = [
+    {
+      name: "Observed flows",
+      value: events.length.toLocaleString(),
+      Icon: Activity,
+      color: "#0bb399",
+      f: (a: EventRow[]) => a.length,
+      target: "Traffic",
+    },
+    {
+      name: "Data transferred",
+      value: bytes(events.reduce((n, e) => n + e.bytes, 0)),
+      Icon: ChartNoAxesCombined,
+      color: "#6087f4",
+      f: (a: EventRow[]) => a.reduce((n, r) => n + r.bytes, 0),
+      target: "Traffic",
+    },
+    {
+      name: "Devices seen",
+      value: hosts.length,
+      Icon: Monitor,
+      color: "#9970dc",
+      f: (a: EventRow[]) => new Set(a.flatMap((r) => [r.src, r.dst])).size,
+      target: "Devices",
+    },
+    {
+      name: "Flagged flows",
+      value: events.filter((e) => e.alert).length,
+      Icon: ShieldAlert,
+      color: "#ea8053",
+      f: (a: EventRow[]) => a.filter((e) => e.alert).length,
+      target: "Traffic",
+    },
+  ] as const;
+  const focus = hosts.find((h) => h.addr === peer) ?? hosts[0];
+  const peers = focus
+    ? [
+        ...new Set(
+          focus.rows.map((e) => (e.src === focus.addr ? e.dst : e.src)),
+        ),
+      ].slice(0, 12)
+    : [];
+  const current = flow ?? selected?.latest;
+  function evidence(r: EventRow) {
+    return (
+      <>
+        <div className="connection">
+          <span>{ip(r.src)}</span>
+          <ArrowRight size={16} />
+          <span>
+            {ip(r.dst)} · {r.port}
+          </span>
+        </div>
+        <small>
+          {date(r.ts)} · {r.proto} · {bytes(r.bytes)} · {r.collector}
+        </small>
+        <h3>What triggered this?</h3>
+        {r.evidence.length ? (
+          r.evidence.map((s, i) => <p key={i}>{s}</p>)
+        ) : (
+          <p>No detector raised a flag for this observation.</p>
+        )}
+        {r.model && (
+          <>
+            <small>
+              Model {r.model} · OOD p-value {r.p?.toFixed(4)}
+            </small>
+            {r.shap && (
+              <>
+                <h3>Top contributors · {r.top_class}</h3>
+                <p>
+                  TreeSHAP contributions to the classifier’s top class, before
+                  rule and behaviour overrides.
+                </p>
+                {r.shap.map(([name, v]) => (
+                  <div key={name} className="pair">
+                    <code>{name}</code>
+                    <b>{v.toFixed(3)}</b>
+                  </div>
+                ))}
+              </>
+            )}
+            {r.recommendation && (
+              <p>
+                Cost model suggestion · {r.recommendation.replace("_", " ")}. No
+                action applied.
+              </p>
+            )}
+          </>
+        )}
+      </>
+    );
+  }
+  const close = () => {
+    interaction.current++;
+    request.current++;
+    setModal("");
+    setSelected(null);
+    setFlow(null);
+    setAuth("");
+    setDrawerErr("");
+  };
+  return (
+    <div
+      className={
+        "shell " + (compact ? "compact " : "") + (nav ? "mobileOpen" : "")
+      }
+    >
+      {nav && (
+        <button
+          aria-label="Close menu"
+          className="scrim"
+          onClick={() => setNav(false)}
+        />
+      )}
+      <aside>
+        <Brand />
+        <button className="workspace" onClick={() => openModal("workspace")}>
+          <div className="workIcon">
+            <Layers size={18} />
+          </div>
+          <span>
+            {sources[source]}
+            <small>{source === "demo" ? "Sample data" : role}</small>
+          </span>
+          <ChevronDown size={15} />
+        </button>
+        <nav>
+          {pages.map((p, i) => {
+            const Icon = icons[i];
+            return (
+              <React.Fragment key={p}>
+                {[0, 4, 7].includes(i) && (
+                  <div className="group">
+                    {i === 0 ? "Monitor" : i === 4 ? "Investigate" : "System"}
+                  </div>
+                )}
+                <button
+                  title={p}
+                  className={page === p ? "active" : ""}
+                  onClick={() => go(p)}
+                >
+                  <Icon />
+                  <span>{p}</span>
+                  {i === 1 && active.length > 0 && <b>{active.length}</b>}
+                </button>
+              </React.Fragment>
+            );
+          })}
+        </nav>
+        <div className="asideEnd">
+          <button onClick={() => openModal("help")}>
+            <BookOpen /> <span>Getting started</span>
+          </button>
+          <button onClick={() => openModal("workspace")}>
+            <div className="avatar">{role[0].toUpperCase()}</div>
+            <span>
+              {role === "demo" ? "Demo analyst" : role}
+              <small>
+                {source === "demo" ? "Local session" : "Private session"}
+              </small>
+            </span>
+            <ChevronRight size={15} />
+          </button>
+        </div>
+      </aside>
+      <main>
+        <header>
+          <div className="row">
+            <button
+              className="icon mobile"
+              aria-label="Open menu"
+              onClick={() => setNav(true)}
+            >
+              <Menu />
+            </button>
+            <button
+              className="icon collapse"
+              aria-label="Toggle sidebar"
+              onClick={() => setCompact(!compact)}
+            >
+              {compact ? <PanelLeftOpen /> : <PanelLeftClose />}
+            </button>
+            <span className="divider" />
+            <span className="crumb">Workspace</span>
+            <ChevronRight className="crumb" size={15} />
+            <b>{page}</b>
+          </div>
+          <div className="row">
+            <button className="search" onClick={() => openModal("search")}>
+              <Search size={16} />
+              <span>Search</span>
+              <kbd>Ctrl K</kbd>
+            </button>
+            <button
+              className="icon"
+              aria-label="Switch theme"
+              onClick={() => setDark(!dark)}
+            >
+              {dark ? <Sun /> : <Moon />}
+            </button>
+            <button className="mode" onClick={() => openModal("workspace")}>
+              <i
+                className={
+                  source === "demo" || stale || problem ? "amber" : "green"
+                }
+              />
+              {source === "demo"
+                ? "Demo mode"
+                : problem
+                  ? "Disconnected"
+                  : source === "replay"
+                    ? "Replay"
+                    : stale
+                      ? "No signal"
+                      : "Receiving"}
+            </button>
+          </div>
+        </header>
+        <div className="content">
+          <div className="titlebar">
+            <div>
+              <h1>{page === "Overview" ? "Network overview" : page}</h1>
+              <div className="subtitle">
+                {source === "demo"
+                  ? "Sample data · No devices are being monitored"
+                  : source === "replay"
+                    ? "Offline replay · Times follow the recording"
+                    : problem
+                      ? "Offline · Last retrieved snapshot"
+                      : stale
+                        ? "No recent traffic · Coverage unknown"
+                        : "Last flow " + ago(anchor, data.last!)}
+                {page === "Overview" && "  ·  " + date(anchor)}
+              </div>
+            </div>
+            <div className="tools">
+              {["Overview", "Traffic", "Devices", "Network map"].includes(
+                page,
+              ) && timeWindow}
+              {page === "Overview" && (
+                <button
+                  className="btn primary"
+                  onClick={() => openModal("export")}
+                >
+                  <Download /> Export
+                </button>
+              )}
+            </div>
+          </div>
+          {problem && (
+            <div className="warning">
+              <TriangleAlert />
+              {problem} · Showing saved snapshot{" "}
+              <button onClick={() => refresh()}>Retry</button>
+            </div>
+          )}
+          {source === "live" && stale && (
+            <div className="warning">
+              <Radio />
+              No flow received in two minutes. Check the sensor before assessing
+              risk.
+              <button onClick={() => openModal("help")}>Setup guide</button>
+            </div>
+          )}
+          {data.total > 1000 && (
+            <div className="warning">
+              Traffic and topology use the latest 1,000 of {data.total} hourly
+              observations.
+            </div>
+          )}
+          {page === "Overview" && (
+            <>
+              <div className="metrics">
+                {metrics.map(({ name, value, Icon, color, f, target }) => (
+                  <button
+                    key={name}
+                    className="panel metric"
+                    onClick={() =>
+                      go(target, name === "Flagged flows" ? "flagged" : "")
+                    }
+                  >
+                    <div className="metricLabel">
+                      <Icon color={color} size={18} />
+                      {name}
+                    </div>
+                    <div className="metricValue">
+                      <strong>{value}</strong>
+                      <Spark values={buckets.map(f)} color={color} />
+                    </div>
+                  </button>
+                ))}
+              </div>
+              <div className="charts">
+                <Traffic events={events} anchor={anchor} minutes={minutes} />
+                <Donut
+                  items={active}
+                  pick={(l) => {
+                    go("Incidents");
+                    setLevel(l);
+                    setStatus("Active");
+                  }}
+                />
+              </div>
+              <section className="panel">
+                <div className="panelhead">
+                  <h2>Priority incidents</h2>
+                  <button className="link" onClick={() => go("Incidents")}>
+                    View all <ArrowRight size={15} />
+                  </button>
+                </div>
+                {caseTable(
+                  [...active].sort((a, b) => b.risk - a.risk).slice(0, 5),
+                )}
+              </section>
+            </>
+          )}
+          {page === "Incidents" && (
+            <section className="panel">
+              <div className="panelhead">
+                {find}
+                <div className="tools">
+                  <select
+                    aria-label="Severity"
+                    className="btn"
+                    value={level}
+                    onChange={(e) => setLevel(e.target.value)}
+                  >
+                    {["All", ...levels].map((s) => (
+                      <option value={s} key={s}>
+                        {s === "All" ? "All severities" : s}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Status"
+                    className="btn"
+                    value={status}
+                    onChange={(e) => setStatus(e.target.value)}
+                  >
+                    {["All", "Active", "Open", "Investigating", "Resolved"].map(
+                      (s) => (
+                        <option value={s} key={s}>
+                          {s === "All" ? "All states" : s}
+                        </option>
+                      ),
+                    )}
+                  </select>
+                </div>
+              </div>
+              {caseTable(
+                incidents.filter(
+                  (c) =>
+                    match(c) &&
+                    (level === "All" || level === severity(c.risk)) &&
+                    (status === "All" ||
+                      status === c.state ||
+                      (status === "Active" && c.state !== "Resolved")),
+                ),
+              )}
+              <p className="pad small">
+                Latest 200 incidents across all dates, active first. Severity
+                reflects peak risk.
+              </p>
+            </section>
+          )}
+          {page === "Traffic" && (
+            <>
+              <Traffic events={events} anchor={anchor} minutes={minutes} />
+              <section className="panel">
+                <div className="panelhead">
+                  {find}
+                  <button
+                    className="btn"
+                    onClick={() =>
+                      setFilter(filter === "flagged" ? "" : "flagged")
+                    }
+                  >
+                    {filter === "flagged" ? "All flows" : "Flagged only"}
+                  </button>
+                </div>
+                {eventTable(
+                  events.filter((e) =>
+                    search(
+                      [
+                        ip(e.src),
+                        ip(e.dst),
+                        e.title,
+                        e.proto,
+                        e.port,
+                        e.alert ? "flagged" : "",
+                      ].join(" "),
+                    ),
+                  ),
+                )}
+              </section>
+            </>
+          )}
+          {page === "Devices" && (
+            <section className="panel">
+              <div className="panelhead">
+                {find}
+                <span className="small">Includes external peers</span>
+              </div>
+              <div className="scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Address</th>
+                      <th>Flows</th>
+                      <th>Volume</th>
+                      <th>Peak source risk</th>
+                      <th>Last seen</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {hosts
+                      .filter((h) => search(ip(h.addr)))
+                      .map((h) => (
+                        <tr
+                          key={h.addr}
+                          onClick={() => {
+                            go("Network map");
+                            setPeer(h.addr);
+                          }}
+                        >
+                          <td>
+                            <button className="case mono">{ip(h.addr)}</button>
+                          </td>
+                          <td>{h.rows.length}</td>
+                          <td>{bytes(h.volume)}</td>
+                          <td>
+                            {h.rows.some((e) => e.src === h.addr)
+                              ? h.risk + " / 100"
+                              : "Destination only"}
+                          </td>
+                          <td>{ago(anchor, h.rows[0].ts)}</td>
+                          <td>
+                            <ArrowUpRight size={16} />
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+              {!hosts.some((h) => search(ip(h.addr))) && (
+                <Empty>No matching devices</Empty>
+              )}
+            </section>
+          )}
+          {page === "Network map" &&
+            (focus ? (
+              <>
+                <section className="panel">
+                  <div className="panelhead">
+                    <h2>Connections</h2>
+                    <select
+                      aria-label="Focus device"
+                      className="btn"
+                      value={focus.addr}
+                      onChange={(e) => setPeer(e.target.value)}
+                    >
+                      {hosts.map((h) => (
+                        <option key={h.addr} value={h.addr}>
+                          {ip(h.addr)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="map">
+                    <svg viewBox="0 0 800 420">
+                      {peers.map((p, i) => {
+                        const t = (i * 2 * Math.PI) / peers.length;
+                        return (
+                          <line
+                            key={p}
+                            x1="400"
+                            y1="210"
+                            x2={400 + 288 * Math.cos(t)}
+                            y2={210 + 155 * Math.sin(t)}
+                            stroke={
+                              focus.rows.some(
+                                (e) => e.alert && (e.src === p || e.dst === p),
+                              )
+                                ? "#ed8854"
+                                : "#93b6bf"
+                            }
+                            strokeWidth="1.6"
+                          />
+                        );
+                      })}
+                    </svg>
+                    <div className="node central">
+                      <Monitor size={19} />
+                      {ip(focus.addr)}
+                    </div>
+                    {peers.map((p, i) => {
+                      const t = (i * 2 * Math.PI) / peers.length;
+                      return (
+                        <button
+                          className="node"
+                          key={p}
+                          onClick={() => setPeer(p)}
+                          style={{
+                            left: 50 + 36 * Math.cos(t) + "%",
+                            top: 50 + 36.905 * Math.sin(t) + "%",
+                          }}
+                        >
+                          <Server size={14} />
+                          {ip(p)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="pad small">
+                    Up to 12 recent peers · Orange connections include flagged
+                    flows. Select a peer to inspect it.
+                  </p>
+                </section>
+                <section className="panel">
+                  <div className="panelhead">
+                    <h2>Related flows</h2>
+                  </div>
+                  {eventTable(focus.rows)}
+                </section>
+              </>
+            ) : (
+              <section className="panel">
+                <Empty>No observed connections</Empty>
+              </section>
+            ))}
+          {page === "Response" && (
+            <>
+              <div className="warning">
+                <Shield />
+                Simulation only. Review and withdraw quarantine plans here.
+                Device traffic is unaffected.
+              </div>
+              <section className="panel">
+                <div className="panelhead">
+                  <h2>Quarantine plans</h2>
+                  <button className="link" onClick={() => go("Incidents")}>
+                    Review incidents <ArrowRight size={16} />
+                  </button>
+                </div>
+                {incidents.some((c) => c.plan !== "None") ? (
+                  incidents
+                    .filter((c) => c.plan !== "None")
+                    .map((c) => (
+                      <button
+                        className="item"
+                        key={c.id}
+                        onClick={() => detail(c)}
+                      >
+                        {caseId(c.id)} · {c.title}
+                        <Badge value={c.plan} />
+                      </button>
+                    ))
+                ) : (
+                  <Empty>
+                    Choose an incident to propose a quarantine simulation.
+                  </Empty>
+                )}
+              </section>
+            </>
+          )}
+          {page === "Audit log" && (
+            <section className="panel">
+              <div className="panelhead">
+                <h2>Recent actions</h2>
+                {find}
+              </div>
+              {logs(
+                data.history.filter((h) =>
+                  search(
+                    [
+                      caseId(h.case_id),
+                      h.action,
+                      h.actor,
+                      mask ? "" : h.note,
+                    ].join(" "),
+                  ),
+                ),
+              )}
+            </section>
+          )}
+          {page === "Model lab" && (
+            <>
+              <section className="panel pad">
+                <h2>
+                  {source === "demo"
+                    ? "Demo fixtures"
+                    : data.model
+                      ? "Active model · " + data.model.id
+                      : "Rules and behaviour only"}
+                </h2>
+                <p>
+                  {source === "demo"
+                    ? "This workspace uses illustrative events. Connect to your local service to inspect training runs."
+                    : "Full feature flows support XGBoost, Mondrian prediction sets and the OOD gate. Zeek records use rules and behaviour only."}
+                </p>
+                <p>
+                  Run a local smoke test with{" "}
+                  <code>python train.py --synthetic --autoencoder</code>.
+                  Synthetic candidates cannot be activated.
+                </p>
+              </section>
+              {data.reports.map((r) => (
+                <section className="panel pad" key={r.id}>
+                  <h2>
+                    {r.source} · {date(Date.parse(r.created) / 1000)}
+                  </h2>
+                  <p>
+                    {r.test_rows} known test rows · {r.unseen_rows} held-out
+                    rows
+                  </p>
+                  {Object.entries({
+                    "Known accuracy": r.accuracy,
+                    "Macro F1": r.macro_f1,
+                    "Unknown recall": r.unknown_recall,
+                    "False unknown rate": r.false_unknown,
+                    ...(r.autoencoder
+                      ? {
+                          "Experimental autoencoder · unseen flagged":
+                            r.autoencoder.unseen_flag_rate,
+                          "Experimental autoencoder · benign flagged":
+                            r.autoencoder.benign_flag_rate,
+                        }
+                      : {}),
+                  }).map(([l, v]) => (
+                    <div className="pair" key={l}>
+                      {l}
+                      <b>{(100 * v).toFixed(2)}%</b>
+                    </div>
+                  ))}
+                  <small>Candidate {r.id}</small>
+                </section>
+              ))}
+            </>
+          )}
+          {page === "Settings" && (
+            <section className="panel pad">
+              <h2>Workspace settings</h2>
+              <div className="pair">
+                Dark appearance
+                <button className="btn" onClick={() => setDark(!dark)}>
+                  {dark ? "On" : "Off"}
+                </button>
+              </div>
+              <div className="pair">
+                Presentation mode · mask addresses and hide notes
+                <button
+                  className="btn"
+                  onClick={() => {
+                    setFilter("");
+                    setMask(!mask);
+                  }}
+                >
+                  {mask ? <EyeOff /> : <Eye />}
+                  {mask ? "On" : "Off"}
+                </button>
+              </div>
+              <div className="pair">
+                Local watchlist entries<b>{data.watch}</b>
+              </div>
+              <div className="pair">
+                Workspace
+                <button className="btn" onClick={() => openModal("workspace")}>
+                  {sources[source]}
+                </button>
+              </div>
+              {source === "demo" ? (
+                <button
+                  className="btn"
+                  onClick={() => refresh("demo", "", true)}
+                >
+                  <RefreshCw />
+                  Reset sample data
+                </button>
+              ) : (
+                <button
+                  className="btn"
+                  onClick={() => refresh("demo", "", true)}
+                >
+                  <LogOut />
+                  Disconnect
+                </button>
+              )}
+            </section>
+          )}
+        </div>
+      </main>
+      {modal === "workspace" && (
+        <Drawer title="Choose workspace" close={close}>
+          <button
+            className="item"
+            onClick={() => {
+              if (source === "demo") close();
+              else refresh("demo", "", true);
+            }}
+          >
+            <Layers />
+            Demo · Sample data{source === "demo" ? <Check /> : <ChevronRight />}
+          </button>
+          <p>
+            Changes to the sample workspace last for this session. No network
+            access is needed.
+          </p>
+          {staticDemo ? (
+            <p>
+              This is the standalone demo. Start the local application to
+              connect to a sensor.
+            </p>
+          ) : (
+            <>
+              <h3>Private workspace</h3>
+              <p>
+                Use a viewer, analyst or admin key from{" "}
+                <code>data/access.json</code> on your server. Keys stay in
+                memory until you disconnect or reload.
+              </p>
+              <input
+                aria-label="Access key"
+                type="password"
+                autoComplete="off"
+                placeholder={
+                  key ? "Use current key or enter another" : "Paste access key"
+                }
+                value={auth}
+                onChange={(e) => setAuth(e.target.value)}
+              />
+              <div className="tools">
+                <button
+                  disabled={!auth && !key}
+                  className="btn primary"
+                  onClick={() => refresh("live", auth || key, true)}
+                >
+                  <Radio /> Live sensor
+                </button>
+                <button
+                  disabled={!auth && !key}
+                  className="btn"
+                  onClick={() => refresh("replay", auth || key, true)}
+                >
+                  <History />
+                  Replay
+                </button>
+              </div>
+              {source !== "demo" && (
+                <button
+                  className="btn"
+                  onClick={() => refresh("demo", "", true)}
+                >
+                  <LogOut />
+                  Disconnect
+                </button>
+              )}
+            </>
+          )}
+          {drawerErr && <p role="alert">{drawerErr}</p>}
+          <button className="link" onClick={() => openModal("help")}>
+            Setup instructions <ArrowRight size={16} />
+          </button>
+        </Drawer>
+      )}
+      {modal === "help" && (
+        <Drawer title="Getting started" close={close}>
+          <h3>Explore a sample incident</h3>
+          <p>
+            Open a row in Priority incidents. Review the evidence, add a note
+            and mark it Investigating. A proposed quarantine only simulates an
+            approval process.
+          </p>
+          <h3>Review recorded traffic</h3>
+          <p>
+            In your local installation, start the server and import an
+            authorized Ethernet capture.
+          </p>
+          <code className="block">python capture.py --pcap sample.pcap</code>
+          <p>
+            Use the workspace picker and connect to Replay with your local key.
+            The chart ends at the last recorded flow.
+          </p>
+          <h3>Observe your network</h3>
+          <p>
+            Only on an authorized interface, run the collector with capture
+            permissions. Replace the interface name as needed.
+          </p>
+          <code className="block">python capture.py --iface eth0</code>
+          <p>
+            Connect to Live sensor. If no recent flow has arrived, coverage is
+            unknown. The local engine starts with rules and behaviour until a
+            real model is activated.
+          </p>
+          <a
+            href="https://github.com/rahul-kumar-362/Botnet-X"
+            target="_blank"
+            rel="noreferrer"
+            className="link"
+          >
+            Installation guide <ArrowUpRight size={16} />
+          </a>
+        </Drawer>
+      )}
+      {modal === "search" && (
+        <Drawer title="Search workspace" close={close}>
+          <input
+            placeholder="Incident, device or page…"
+            aria-label="Search workspace"
+            autoFocus
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          {pages
+            .filter((p) => search(p, query))
+            .map((p) => (
+              <button className="item" key={p} onClick={() => go(p)}>
+                {p}
+                <ChevronRight />
+              </button>
+            ))}
+          {incidents
+            .filter((c) => match(c, query))
+            .slice(0, 10)
+            .map((c) => (
+              <button className="item" key={c.id} onClick={() => detail(c)}>
+                {caseId(c.id)} · {c.title}
+                <ChevronRight />
+              </button>
+            ))}
+          {hosts
+            .filter((h) => search(ip(h.addr), query))
+            .slice(0, 10)
+            .map((h) => (
+              <button
+                className="item"
+                key={h.addr}
+                onClick={() => {
+                  go("Network map");
+                  setPeer(h.addr);
+                }}
+              >
+                {ip(h.addr)}
+                <Monitor />
+              </button>
+            ))}
+          {!pages.some((p) => search(p, query)) &&
+            !incidents.some((c) => match(c, query)) &&
+            !hosts.some((h) => search(ip(h.addr), query)) && (
+              <Empty>No matches</Empty>
+            )}
+        </Drawer>
+      )}
+      {modal === "export" && (
+        <Drawer title="Export overview" close={close}>
+          <h3>{sources[source]}</h3>
+          <p>
+            The printable overview includes priority incidents and the selected
+            traffic window. Choose Save as PDF in the print dialog.
+          </p>
+          <button
+            className="btn primary"
+            onClick={() => {
+              close();
+              setTimeout(() => window.print(), 150);
+            }}
+          >
+            <FileText />
+            Print or save PDF
+          </button>
+          <h3>Investigation data</h3>
+          <p>
+            The JSON export contains {events.length} flow observations,{" "}
+            {incidents.length} incidents across all dates and recent audit
+            entries. It includes private addresses and notes.
+          </p>
+          <button
+            className="btn"
+            disabled={mask}
+            onClick={() => {
+              save("botnet-x-" + source, { ...data, events, minutes });
+              close();
+              toast("Export prepared");
+            }}
+          >
+            <Download />
+            Download JSON
+          </button>
+          {mask && <p>Disable presentation mode to export raw data.</p>}
+        </Drawer>
+      )}
+      {modal === "flow" && flow && (
+        <Drawer title="Flow details" close={close}>
+          {evidence(flow)}
+        </Drawer>
+      )}
+      {modal === "detail" && selected && current && (
+        <Drawer
+          title={caseId(selected.id) + " · " + sources[source]}
+          close={close}
+        >
+          <div className="row">
+            <Badge value={severity(selected.risk)} />
+            <Badge value={selected.state} />
+            <span className="small">Peak risk {selected.risk}/100</span>
+          </div>
+          <h2 className="incidentTitle">{selected.title}</h2>
+          {evidence(current)}
+          <h3>Recommended next step</h3>
+          <p>{playbook(selected.title)}</p>
+          {data.ollama && !mask && (
+            <>
+              <button
+                disabled={pending}
+                className="btn"
+                onClick={async () => {
+                  setPending(true);
+                  try {
+                    setSummary(
+                      (
+                        await api<{ summary: string }>(
+                          "incidents/" + selected.id + "/summary",
+                          key,
+                        )
+                      ).summary,
+                    );
+                  } catch (e) {
+                    setDrawerErr(err(e));
+                  } finally {
+                    setPending(false);
+                  }
+                }}
+              >
+                Summarize with local AI
+              </button>
+              {summary && (
+                <p>
+                  AI draft · Verify against evidence
+                  <br />
+                  {summary}
+                </p>
+              )}
+            </>
+          )}
+          <div className="rule" />
+          <h3>Review incident</h3>
+          {role === "viewer" ? (
+            <p>Read-only access</p>
+          ) : (
+            <>
+              <div className="tools">
+                {["Open", "Investigating", "Resolved"]
+                  .filter((s) => s !== selected.state)
+                  .map((a) => (
+                    <button
+                      className={
+                        "btn " + (a === "Investigating" ? "primary" : "")
+                      }
+                      key={a}
+                      disabled={
+                        pending ||
+                        (a === "Resolved" && selected.plan !== "None")
+                      }
+                      onClick={() => change(a)}
+                    >
+                      {a === "Open"
+                        ? "Reopen"
+                        : a === "Resolved"
+                          ? "Resolve"
+                          : "Investigate"}
+                    </button>
+                  ))}
+              </div>
+              {!mask && (
+                <>
+                  <textarea
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    maxLength={500}
+                    placeholder="Add an investigation note…"
+                    aria-label="Note"
+                  />
+                  <button
+                    className="btn"
+                    disabled={pending || !note.trim()}
+                    onClick={() => change("Note")}
+                  >
+                    Save note
+                  </button>
+                </>
+              )}
+              {selected.state !== "Resolved" && (
+                <>
+                  <h3>Quarantine simulation · {selected.plan}</h3>
+                  <p>
+                    No traffic is blocked. Withdraw any plan before resolving.
+                  </p>
+                  <div className="tools">
+                    {selected.plan === "None" ? (
+                      <button
+                        className="btn"
+                        disabled={pending}
+                        onClick={() => change("Propose")}
+                      >
+                        Propose quarantine
+                      </button>
+                    ) : (
+                      <>
+                        {selected.plan === "Pending" && role !== "analyst" && (
+                          <button
+                            className="btn"
+                            disabled={pending}
+                            onClick={() => change("Approve")}
+                          >
+                            Approve simulation
+                          </button>
+                        )}
+                        <button
+                          className="btn"
+                          disabled={pending}
+                          onClick={() => change("Withdraw")}
+                        >
+                          Withdraw
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </>
+              )}
+            </>
+          )}
+          {drawerErr && (
+            <p role="alert">
+              {drawerErr}{" "}
+              <button
+                className="link"
+                onClick={() => {
+                  close();
+                  refresh();
+                }}
+              >
+                Close and refresh
+              </button>
+            </p>
+          )}
+          <h3>Review history</h3>
+          {logs(timeline.history)}
+          <h3>Evidence timeline · {selected.count} events</h3>
+          <p>
+            Latest 50 retained observations, newest first. Select one to inspect
+            its evidence.
+          </p>
+          {timeline.events.map((e, i) => (
+            <button
+              className="item"
+              key={i}
+              onClick={() => {
+                setFlow(e);
+                document.querySelector("dialog")?.scrollTo(0, 0);
+              }}
+            >
+              {date(e.ts)} · {ip(e.dst)} · {e.port}
+              <ChevronRight size={15} />
+            </button>
+          ))}
+        </Drawer>
+      )}
+      {notice && (
+        <div className="toast" role="status">
+          {notice}
+        </div>
+      )}
+    </div>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);
