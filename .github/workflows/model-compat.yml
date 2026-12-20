@@ -1,0 +1,49 @@
+name: Windows model compatibility
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'core/**'
+      - 'requirements.txt'
+      - 'tests/test_model_io.py'
+      - '.github/workflows/model-compat.yml'
+      - 'scripts/model_compat.py'
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - run: python -m scripts.model_compat export
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-compatibility-fixture
+          path: compat-fixture/
+          retention-days: 1
+  windows:
+    needs: export
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: synthetic-compatibility-fixture
+          path: compat-fixture/
+      - run: python -m scripts.model_compat verify
+      - run: python -m unittest discover -s tests -p test_model_io.py

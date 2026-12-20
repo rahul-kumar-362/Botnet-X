@@ -1,6 +1,6 @@
 # Model laboratory
 
-Use the same Python environment for training and serving. Do not load pickle or joblib artifacts from third parties. These formats can execute code. Restrict writes to models/ and data/ to trusted local operators.
+Use matching Python and dependency versions for training and serving. New bundles store XGBoost in its native UBJSON format inside the joblib package, avoiding platform-specific XGBoost memory snapshots. The other fitted estimators still use joblib. Do not load pickle or joblib artifacts from third parties. These formats can execute code. Restrict writes to models/ and data/ to trusted local operators.
 
 ## Reproduce a run
 

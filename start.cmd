@@ -1,8 +1,18 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-where py >nul 2>nul || (echo Install Python 3.12 with the Windows Python launcher. & goto fail)
-if not exist ".venv\Scripts\python.exe" py -3.12 -m venv .venv || goto fail
+if exist ".venv\Scripts\python.exe" goto launch
+where py >nul 2>nul && (
+    py -3.12 -m venv .venv || goto fail
+    goto launch
+)
+if exist "%LOCALAPPDATA%\Programs\Python\Python312\python.exe" (
+    "%LOCALAPPDATA%\Programs\Python\Python312\python.exe" -m venv .venv || goto fail
+    goto launch
+)
+echo Install Python 3.12 with the Windows Python launcher.
+goto fail
+:launch
 ".venv\Scripts\python.exe" bootstrap.py %*
 if errorlevel 1 goto fail
 exit /b 0

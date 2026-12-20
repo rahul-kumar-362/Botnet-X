@@ -19,6 +19,8 @@ Mathematical guarantees & pipeline:
 import joblib
 import numpy as np
 import xgboost as xgb
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from sklearn.decomposition import PCA
 from sklearn.mixture import GaussianMixture
 from sklearn.model_selection import train_test_split
@@ -164,11 +166,24 @@ def train(
 
 
 def save(bundle, path: str = MODEL_PATH):
-    joblib.dump(bundle, path, compress=3)
+    """Persist the classifier in native UBJSON, not an XGBoost memory snapshot."""
+    payload = dict(bundle)
+    clf = payload.pop("clf")
+    with TemporaryDirectory() as tmp:
+        native = Path(tmp) / "classifier.ubj"
+        clf.save_model(native)
+        payload["classifier_ubj"] = native.read_bytes()
+    joblib.dump(payload, path, compress=3)
 
 
 def load(path: str = MODEL_PATH):
-    return joblib.load(path)
+    """Load only trusted local bundles; retain support for older checkpoints."""
+    payload = joblib.load(path)
+    if "classifier_ubj" in payload:
+        clf = XGBClassifier(n_jobs=1)
+        clf.load_model(bytearray(payload.pop("classifier_ubj")))
+        payload["clf"] = clf
+    return payload
 
 
 def ood_scores(bundle, X) -> tuple[np.ndarray, np.ndarray, np.ndarray]:

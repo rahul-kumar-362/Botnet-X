@@ -50,6 +50,10 @@ if __name__ == "__main__":
         run(npm, "ci", "--no-audit", "--no-fund", cwd=web)
         run(npm, "run", "build", cwd=web)
         stamp.write_text(signature)
+    if sys.platform == "win32":
+        # subprocess quotes the executable path for Windows, including spaces.
+        raise SystemExit(subprocess.call([sys.executable, "run.py", *sys.argv[1:]]))
+
     import os
 
     os.execv(sys.executable, [sys.executable, "run.py", *sys.argv[1:]])
