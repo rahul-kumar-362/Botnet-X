@@ -40,7 +40,7 @@ docker compose exec console python capture.py --zeek examples/connections.ndjson
 | Mode | Data | What it means |
 | --- | --- | --- |
 | Demo | Browser-generated example | Explore without credentials. All actions are temporary. |
-| Replay | Imported Ethernet PCAP or Zeek JSON Lines | Persistent review anchored to the latest recorded flow. Separate from live events. |
+| Replay | Imported Ethernet PCAP, Zeek JSON Lines, or labelled CIC feature records | Persistent review anchored to the latest recorded flow. Separate from live events. |
 | Live | Recently received sensor observations | Persistent review, refreshed every five seconds outside dialogs. No recent traffic means coverage is unknown. |
 
 ### Local operations

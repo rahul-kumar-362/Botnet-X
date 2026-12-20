@@ -25,6 +25,12 @@ python train.py --activate 20261220T123456123456
 
 Restart the service. Select the previous candidate and restart to roll back. Move models/active aside while stopped to return to rules only. A training run alone does not replace the active model.
 
+## Offline feature replay
+
+With an active CIC-IDS-2017 model, run `python replay_cic.py --file data/cic_replay_sample.jsonl` in a second terminal. Supply a trusted local JSON Lines file with one object per line containing `label` and `features` (the normalized 34-feature schema in core/schema.py). The private sample is distributed separately, if available. The importer accepts a bounded batch, checks the active model and posts only feature observations to the loopback replay endpoint. It reads local role keys without printing them. It creates a new replay batch on every run, so run it once per experiment. The final per-family report is saved under data/.
+
+The CIC MachineLearningCSV files omit source/destination addresses, protocol and timestamps. This importer assigns documentation addresses, infers a placeholder protocol from TCP window features and uses a synthetic clock. Device counts, temporal behaviour and topology in this replay cannot be interpreted as a reconstruction of the original network. It generates no attack traffic and does not use the live endpoint. Class labels are kept in the local evaluation file and excluded from requests. The per-batch report reflects the full detection pipeline, including rule overrides, and must not be substituted for the classifier's held-out benchmark or live accuracy.
+
 ## Evaluation boundaries
 
 - The baseline uses a seeded stratified 60/20/20 train/calibration/test split of sampled known flows. Entire withheld families are used as a novelty proxy. Metrics on these flows do not establish performance on new networks. Duplicates and device/day leakage can inflate random-split results.
