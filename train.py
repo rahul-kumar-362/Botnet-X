@@ -9,6 +9,7 @@ import numpy as np
 from sklearn.metrics import f1_score
 from sklearn.neural_network import MLPRegressor
 from core import model as M
+from core.audit import test_overlap, family_results
 from core.loader import load_cic_split
 from core.synth import make_dataset, gen
 from core.schema import KNOWN_CLASSES, UNSEEN_FAMILIES
@@ -34,17 +35,21 @@ def fit(synthetic=False, autoencoder=False):
     preds = bundle["clf"].predict(test)
 
     def unknown(rows):
-        return np.mean(
+        return np.asarray(
             [g["status"].startswith("unknown") for g in M.gate(bundle, rows)]
         )
 
+    test_unknown = unknown(test)
+    unseen_unknown = unknown(unseen)
     stats = dict(
+        overlap=test_overlap(X, test, truth, preds),
+        families=[] if synthetic else family_results(families, unseen_unknown),
         source="Synthetic" if synthetic else "CIC-IDS-2017",
         created=datetime.now(timezone.utc).isoformat(),
         accuracy=float(np.mean(preds == truth)),
         macro_f1=float(f1_score(truth, preds, average="macro")),
-        false_unknown=float(unknown(test)),
-        unknown_recall=float(unknown(unseen)),
+        false_unknown=float(test_unknown.mean()),
+        unknown_recall=float(unseen_unknown.mean()),
         test_rows=len(test),
         unseen_rows=len(unseen),
         classes=names,

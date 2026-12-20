@@ -37,3 +37,18 @@ Restart the service. Select the previous candidate and restart to roll back. Mov
 ## Release gates still open
 
 Validate collector feature parity, chronological and host-disjoint holdouts, other datasets, false alarms per hour and analyst feedback before model promotion in operational settings. Measure dropped flows, end-to-end latency and resource use on actual target hardware. Graph neural networks, automatic model promotion and enforcement remain outside this release.
+
+## Running on a laptop
+
+The loader reads the label column, selects row numbers with the seeded class caps, and then streams the required features in 25,000-row chunks. The label vector still scales with the largest CSV. For a CPU-only Windows laptop, use the native launcher, close memory-intensive apps, and train separately from the full evaluation. No GPU or Ollama is required. Use this in Command Prompt at the repository root after setup:
+
+~~~bat
+set OPENBLAS_NUM_THREADS=1
+set MKL_NUM_THREADS=1
+set OMP_NUM_THREADS=2
+.venv\Scripts\python.exe train.py
+~~~
+
+Model lab in Replay or Live shows the share of each held-out family marked unknown by the gate. The overlap check compares the exact normalized feature vectors of known-class test rows with training and calibration rows combined, ignoring labels. Its additional accuracy excludes those matches, without removing duplicates within the test subset. It does not establish deployment accuracy or replace validation on independent hosts.
+
+To install a trusted offline candidate, copy only its models/<candidate-id> directory into the local models directory, preserving the ID. Never replace the whole directory or existing candidates. Compare the package and runtime versions and use the activation command above with the virtual environment's Python. Stop and restart the console after selecting a candidate. Open Replay → Model lab to check the active ID. Protect model bundles like data, as the nearest-neighbour index includes transformed training samples.

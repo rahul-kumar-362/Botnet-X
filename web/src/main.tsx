@@ -1204,6 +1204,43 @@ function App() {
                       <b>{(100 * v).toFixed(2)}%</b>
                     </div>
                   ))}
+                  {r.overlap && (
+                    <p>
+                      {r.overlap.matched_rows.toLocaleString()} test rows
+                      matched training or calibration features.{" "}
+                      {r.overlap.accuracy_without_matches !== null && (
+                        <>
+                          Accuracy on the remaining{" "}
+                          {r.overlap.remaining_rows.toLocaleString()} rows was{" "}
+                          {(r.overlap.accuracy_without_matches * 100).toFixed(
+                            2,
+                          )}
+                          %.
+                        </>
+                      )}
+                    </p>
+                  )}
+                  {!!r.families?.length && (
+                    <details style={{ marginBlock: 16 }}>
+                      <summary style={{ cursor: "pointer" }}>
+                        Unknown flags by held-out family
+                      </summary>
+                      <p>
+                        Counts include both unknown attacks and uncertain flows.
+                        Review small samples cautiously.
+                      </p>
+                      {r.families.map((f) => (
+                        <div className="pair" key={f.name}>
+                          {f.name}
+                          <b>
+                            {f.flagged.toLocaleString()} /{" "}
+                            {f.rows.toLocaleString()} ·{" "}
+                            {((100 * f.flagged) / f.rows).toFixed(2)}%
+                          </b>
+                        </div>
+                      ))}
+                    </details>
+                  )}
                   <small>Candidate {r.id}</small>
                 </section>
               ))}

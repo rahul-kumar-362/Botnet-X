@@ -91,6 +91,41 @@ def load_csv(path: str, label_col: str = "Label", benign_name: str = "BENIGN"):
     return out, y, names
 
 
+def _sample_file(path, seed, chunk_size=25000):
+    """Sample label indices first, then read only needed columns in bounded batches.
+
+    Preserve both the seeded per-family sample and its order, so downstream
+    stratified splits reproduce the original full-frame loader.
+    """
+    labels = pd.read_csv(
+        path, usecols=lambda c: c.strip() == "Label", encoding_errors="replace"
+    ).iloc[:, 0]
+    labels = _clean_label(labels)
+    selected = []
+    for name, group in labels.groupby(labels):
+        cap = DEFAULT_CAPS.get(name, 5000)
+        pick = group.sample(cap, random_state=seed) if len(group) > cap else group
+        selected.extend(pick.index)
+    if not selected:
+        raise ValueError(f"No labelled rows in {path}")
+    keep = np.zeros(len(labels), dtype=bool)
+    keep[selected] = True
+    needed = set(CIC_COLUMN_MAP.values()) | {"Label"}
+    batches = []
+    with pd.read_csv(
+        path,
+        usecols=lambda c: c.strip() in needed,
+        chunksize=chunk_size,
+        encoding_errors="replace",
+    ) as reader:
+        for batch in reader:
+            mask = keep[batch.index]
+            if mask.any():
+                batches.append(batch.loc[mask].copy())
+    sample = pd.concat(batches).loc[selected].reset_index(drop=True)
+    return _transform_raw_df(sample)
+
+
 def build_cic_cache(
     cic_dir: str = CIC_DIR,
     cache_path: str = CACHE_PATH,
@@ -105,19 +140,7 @@ def build_cic_cache(
     os.makedirs(os.path.dirname(cache_path) or "data", exist_ok=True)
     frames = []
     for f in files:
-        raw = pd.read_csv(f, low_memory=False, encoding_errors="replace")
-        raw.columns = [c.strip() for c in raw.columns]
-        raw["Label"] = _clean_label(raw["Label"])
-        parts = []
-        for lbl, grp in raw.groupby("Label"):
-            cap = DEFAULT_CAPS.get(lbl, 5000)
-            parts.append(
-                grp.sample(min(len(grp), cap), random_state=seed)
-                if len(grp) > cap
-                else grp
-            )
-        sub = pd.concat(parts, ignore_index=True)
-        X_sub, y_sub = _transform_raw_df(sub, label_col="Label")
+        X_sub, y_sub = _sample_file(f, seed)
         X_sub["Label"] = y_sub
         X_sub["SourceFile"] = os.path.basename(f)
         frames.append(X_sub)

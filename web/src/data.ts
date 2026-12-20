@@ -44,6 +44,12 @@ export type Report = {
   source: string;
   accuracy: number;
   macro_f1: number;
+  overlap?: {
+    matched_rows: number;
+    remaining_rows: number;
+    accuracy_without_matches: number | null;
+  };
+  families?: { name: string; rows: number; flagged: number }[];
   false_unknown: number;
   unknown_recall: number;
   created: string;
