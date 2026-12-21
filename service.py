@@ -2,25 +2,28 @@
 
 import json
 import os
+import secrets
 import time
+from collections import deque
 from hmac import compare_digest
 from pathlib import Path
 from threading import Lock
 from typing import Literal
-from collections import deque
-import secrets
+
 import httpx
-from fastapi import FastAPI, Depends, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
+
 from core.detector import Detector, Flow, active_bundle, indicators
 from core.live import CAPTURE_POLICY
-from core.store import Conflict, Store
 from core.monitor import population_shift
+from core.store import Conflict, Store
+from core.validation import ReviewError
 
 Source = Literal["live", "replay"]
 ROLES = ("admin", "analyst", "viewer", "sensor")
@@ -50,13 +53,21 @@ class Change(BaseModel):
     note: str = Field(default="", max_length=500)
 
 
+class ObservationReview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    uid: str = Field(min_length=8, max_length=100, pattern=r"^[a-zA-Z0-9_.:-]+$")
+    label: Literal["expected", "threat", "clear"]
+    version: int = Field(ge=0)
+
+
 def create_app(db_url=None, tokens=None):
     Path("data").mkdir(exist_ok=True)
     tokens = tokens or keys()
     store = Store(db_url or os.getenv("BX_DATABASE_URL", "sqlite:///data/console.db"))
     bundle = active_bundle()
     detectors = {
-        source: Detector(bundle, indicators(), live=source == "live") for source in ("live", "replay")
+        source: Detector(bundle, indicators(), live=source == "live")
+        for source in ("live", "replay")
     }
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.state.store = store
@@ -131,13 +142,17 @@ def create_app(db_url=None, tokens=None):
     def ingest(source: Source, flow: Flow, actor=Depends(role)):
         if actor != "sensor":
             raise HTTPException(403, "Sensor key required")
+        if source != "live" and flow.identity is not None:
+            raise HTTPException(
+                422, "Adapter context is only available for live capture"
+            )
         if source == "live" and not -5 <= time.time() - flow.ts <= 120:
             raise HTTPException(422, "Use replay for historical observations")
         return store.ingest(source, flow, detectors[source])
 
     @app.get("/api/overview/{source}")
     def overview(source: Source, actor=Depends(user)):
-        result = store.snapshot(source)
+        result = store.snapshot(source, bundle["report"]["id"] if bundle else None)
         reports = [
             json.loads(p.read_text())
             for p in sorted(Path("models").glob("*/report.json"), reverse=True)[:10]
@@ -152,6 +167,17 @@ def create_app(db_url=None, tokens=None):
             watch=len(detectors[source].watch),
             ollama=bool(os.getenv("BX_OLLAMA_MODEL")),
         )
+
+    @app.post("/api/reviews/live")
+    def review(payload: ObservationReview, actor=Depends(user)):
+        if actor not in ("analyst", "admin"):
+            raise HTTPException(403, "Analyst or admin required")
+        try:
+            return store.review(payload.uid, payload.label, payload.version, actor)
+        except KeyError:
+            raise HTTPException(404, "Live observation unavailable")
+        except ReviewError as exc:
+            raise HTTPException(409, str(exc))
 
     @app.get("/api/incidents/{cid}")
     def evidence(cid: int, actor=Depends(user)):

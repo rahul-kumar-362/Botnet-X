@@ -1,27 +1,31 @@
 """Single-writer incident store. SQLite for one machine, PostgreSQL for persistent installs."""
 
 import time
-from sqlalchemy import (
-    Column,
-    Integer,
-    Float,
-    String,
-    JSON,
-    MetaData,
-    Table,
-    Index,
-    UniqueConstraint,
-    create_engine,
-    event,
-    select,
-    update,
-    delete,
-    insert,
-    func,
-)
 from threading import RLock
 
+from sqlalchemy import (
+    JSON,
+    Column,
+    Float,
+    Index,
+    Integer,
+    MetaData,
+    String,
+    Table,
+    UniqueConstraint,
+    create_engine,
+    delete,
+    event,
+    func,
+    insert,
+    select,
+    update,
+)
+
+from core import validation
+
 metadata = MetaData()
+reviews = validation.review_table(metadata)
 
 
 def identity():
@@ -114,7 +118,9 @@ class Store:
                             cases.c.source == source,
                             cases.c.src == row["src"],
                             cases.c.title == row["title"],
-                            func.coalesce(cases.c.latest["policy"].as_string(), "legacy")
+                            func.coalesce(
+                                cases.c.latest["policy"].as_string(), "legacy"
+                            )
                             == row.get("policy", "legacy"),
                             cases.c.state != "Resolved",
                             cases.c.ts.between(row["ts"] - 600, row["ts"] + 600),
@@ -209,9 +215,13 @@ class Store:
                 )
             )
 
+    def review(self, uid, label, version, actor):
+        with self.lock, self.db.begin() as c:
+            return validation.set_review(c, flows, reviews, uid, label, version, actor)
+
     def timeline(self, cid):
         with self.db.connect() as c:
-            return dict(
+            result = dict(
                 events=[
                     x.body
                     for x in c.execute(
@@ -232,7 +242,11 @@ class Store:
                 ],
             )
 
-    def snapshot(self, source):
+            if c.scalar(select(cases.c.source).where(cases.c.id == cid)) == "live":
+                validation.annotate(c, reviews, result["events"])
+            return result
+
+    def snapshot(self, source, model_id=None):
         with self.db.connect() as c:
             end = c.scalar(select(func.max(flows.c.ts)).where(flows.c.source == source))
             anchor = time.time() if source == "live" else end or time.time()
@@ -265,7 +279,13 @@ class Store:
                 ).mappings()
             ]
             total = c.scalar(select(func.count()).select_from(flows).where(*where))
+            review_summary = None
+            if source == "live":
+                validation.annotate(c, reviews, items)
+                validation.annotate(c, reviews, [x["latest"] for x in incidents])
+                review_summary = validation.summary(c, reviews, model_id)
             return dict(
+                validation=review_summary,
                 events=items,
                 incidents=incidents,
                 history=logs,
@@ -277,6 +297,8 @@ class Store:
 
     def prune(self, source, before):
         with self.lock, self.db.begin() as c:
+            if source == "live":
+                validation.prune_reviews(c, flows, reviews, before)
             return c.execute(
                 delete(flows).where(flows.c.source == source, flows.c.ts < before)
             ).rowcount

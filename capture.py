@@ -1,28 +1,33 @@
 """
 Live packet capture & offline PCAP replay aligned with BotShield's 34-feature schema.
-Needs admin/root and scapy (`pip install scapy`) for live sniffing.
+Needs Scapy and permission to capture on the selected interface.
 
 Usage:
-  Live interface : sudo python capture.py --iface eth0
+  Live interface : python capture.py --iface eth0
+  Windows apps   : python capture.py --iface "Wi-Fi" --apps
   Offline PCAP   : python capture.py --pcap traffic.pcap
 """
 
 import argparse
-import time
-from collections import defaultdict
-import numpy as np
-import httpx
-import os
 import json
+import os
+import time
 import uuid
+from collections import defaultdict
 from pathlib import Path
-import dpkt
 from socket import inet_ntoa
+
+import dpkt
+import httpx
+import numpy as np
+
+from core.attribution import InterfaceContext, interface_info
 
 API = "http://127.0.0.1:8765/api/flows/"
 diagnostic_writer = None
 diagnostic_count = 0
 DIAGNOSTIC_LIMIT = 2000
+interface_context = None
 
 
 def _empty_flow():
@@ -67,8 +72,10 @@ def on_packet(ts, raw):
     tcp = isinstance(seg, dpkt.tcp.TCP)
     dport = seg.dport
     flags = int(seg.flags) if tcp else 0
-    syn_start = tcp and bool(flags & dpkt.tcp.TH_SYN) and not bool(
-        flags & (dpkt.tcp.TH_ACK | dpkt.tcp.TH_RST | dpkt.tcp.TH_FIN)
+    syn_start = (
+        tcp
+        and bool(flags & dpkt.tcp.TH_SYN)
+        and not bool(flags & (dpkt.tcp.TH_ACK | dpkt.tcp.TH_RST | dpkt.tcp.TH_FIN))
     )
     k = (tuple(sorted([(src, seg.sport), (dst, dport)])), "TCP" if tcp else "UDP")
     ts = float(ts)
@@ -77,8 +84,16 @@ def on_packet(ts, raw):
         if ts - old["t"][-1] > 5:
             emit(flows.pop(k), "idle")
         elif (
-            ts - old["t"][0] >= 60 or len(old["t"]) >= 4096
-            or (syn_start and (not old["initial_syn"] or old["reverse_syn_ack"] or old["reverse_rst"]))
+            ts - old["t"][0] >= 60
+            or len(old["t"]) >= 4096
+            or (
+                syn_start
+                and (
+                    not old["initial_syn"]
+                    or old["reverse_syn_ack"]
+                    or old["reverse_rst"]
+                )
+            )
         ):
             emit(flows.pop(k), "partial")
     if len(flows) >= 8192 and k not in flows:
@@ -93,6 +108,8 @@ def on_packet(ts, raw):
         else:
             f["src"], f["dst"], f["sport"], f["dport"] = src, dst, seg.sport, dport
         f["initial_syn"] = bool(syn_start)
+    if interface_context is not None:
+        interface_context.observe(f)
     f["t"].append(ts)
     plen = len(seg.data)
 
@@ -225,15 +242,23 @@ def send(row):
 def emit(f, end="partial"):
     global diagnostic_count
     row = summarize(f, end)
+    if "identity" in f:
+        row["identity"] = f["identity"]
     send(row)
     if diagnostic_writer is not None and diagnostic_count < DIAGNOSTIC_LIMIT:
         # Optional local feature-only observation sample. Credentials, IP
         # addresses, host names, wall-clock timestamps and payload are omitted.
-        diagnostic_writer.write(json.dumps({
-            "features": row["features"],
-            "capture_state": row["capture_state"],
-            "proto": row["proto"],
-        }, allow_nan=False) + "\n")
+        diagnostic_writer.write(
+            json.dumps(
+                {
+                    "features": row["features"],
+                    "capture_state": row["capture_state"],
+                    "proto": row["proto"],
+                },
+                allow_nan=False,
+            )
+            + "\n"
+        )
         diagnostic_writer.flush()
         diagnostic_count += 1
 
@@ -278,12 +303,20 @@ if __name__ == "__main__":
     group.add_argument("--pcap")
     group.add_argument("--zeek", help="Zeek conn.log in JSON Lines format")
     ap.add_argument(
-        "--diagnostics", type=Path,
+        "--apps",
+        action="store_true",
+        help="Opt in to local Windows TCP executable names in stored live observations",
+    )
+    ap.add_argument(
+        "--diagnostics",
+        type=Path,
         help="Optional live feature-only JSONL file (new file, max 2000 observations)",
     )
     args = ap.parse_args()
     if args.diagnostics and not args.iface:
         ap.error("--diagnostics requires --iface")
+    if args.apps and not args.iface:
+        ap.error("--apps requires --iface")
     mode = "live" if args.iface else "replay"
     key = (
         os.getenv("BX_SENSOR_KEY")
@@ -314,7 +347,33 @@ if __name__ == "__main__":
                     on_packet(ts, pkt)
             flush(True)
         else:
-            from scapy.all import sniff
+            from scapy.all import conf, sniff
+            from scapy.interfaces import resolve_iface
+
+            adapter = resolve_iface(args.iface)
+            info = interface_info(adapter, conf.route.routes)
+            if info:
+                interface_context = InterfaceContext(*info, apps=args.apps)
+                print(
+                    "Sensor IPv4:",
+                    info[0],
+                    "| Gateway:",
+                    info[1] or "Unknown",
+                    flush=True,
+                )
+                if args.apps:
+                    print(
+                        "Windows TCP app lookup:",
+                        "enabled"
+                        if interface_context.backend
+                        else interface_context.mode,
+                        flush=True,
+                    )
+            else:
+                print(
+                    "Adapter has no known IPv4 address. Device and app labels unavailable.",
+                    flush=True,
+                )
 
             if args.diagnostics:
                 diagnostic_writer = args.diagnostics.open("x", encoding="utf-8")
@@ -323,7 +382,8 @@ if __name__ == "__main__":
             try:
                 while True:
                     sniff(
-                        iface=args.iface,
+                        iface=adapter,
+                        chainCC=True,
                         prn=lambda p: on_packet(p.time, bytes(p)),
                         store=False,
                         timeout=2,

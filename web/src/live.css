@@ -1,0 +1,384 @@
+.coverageHead,
+.policyHistory,
+.deviceActions,
+.deviceName,
+.deviceEdit,
+.scopeTabs,
+.mixLegend,
+.mixLegend small,
+.queueRow span:last-child {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.policyHistory {
+  color: var(--sub);
+  font-size: 12px;
+  flex-wrap: wrap;
+  gap: 5px 14px;
+  margin: -10px 0 -4px;
+}
+.policyHistory .link,
+.helpLink {
+  font-size: 12px;
+}
+.coverageHead {
+  padding: 17px 21px;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.coverageTitle {
+  flex: 1;
+  min-width: 170px;
+  overflow-wrap: anywhere;
+}
+.coverageTitle small,
+.deviceName small,
+.queueRow small {
+  margin-top: 4px;
+}
+.coverageIcon,
+.deviceIcon {
+  width: 43px;
+  height: 43px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+  background: var(--soft);
+  flex: none;
+}
+.helpLink {
+  color: var(--accent);
+  font-weight: 590;
+}
+.coverageGrid,
+.valStats,
+.outcomeGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.coverageGrid {
+  border-top: 1px solid var(--line);
+  background: var(--shade);
+}
+.coverageGrid button {
+  padding: 16px 20px;
+  justify-content: flex-start;
+  gap: 12px;
+  text-align: left;
+  font-size: 13px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.coverageGrid button:hover,
+.queueRow:hover {
+  background: var(--muted);
+}
+.coverageGrid button + button {
+  border-left: 1px solid var(--line);
+}
+.coverageGrid button svg:first-child {
+  color: var(--accent);
+  width: 19px;
+}
+.coverageGrid button svg:last-child {
+  width: 15px;
+  color: var(--sub);
+  margin-left: auto;
+}
+.coverageGrid small {
+  margin-top: 3px;
+}
+.metricHint {
+  font-size: 12px;
+  margin: -9px 0 -3px;
+}
+.explain {
+  padding: 0 21px 16px;
+}
+.scopeTabs,
+.deviceEdit,
+.mixLegend {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.scopeTabs button {
+  border: 1px solid var(--line);
+  background: var(--paper);
+  min-height: 33px;
+  border-radius: 7px;
+  font-size: 12px;
+  padding: 5px 10px;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.scopeTabs button[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--soft);
+  border-color: transparent;
+  font-weight: 620;
+}
+.scopeTabs button span {
+  opacity: 0.85;
+  font-variant-numeric: tabular-nums;
+}
+.deviceRow,
+.queueRow {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.2fr) minmax(120px, 1fr) minmax(
+      195px,
+      auto
+    );
+  padding: 16px 21px;
+  align-items: center;
+  width: 100%;
+  gap: 15px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.deviceIcon {
+  width: 37px;
+  height: 37px;
+  border-radius: 9px;
+  background: var(--muted);
+  color: var(--sub);
+}
+.deviceName {
+  min-width: 0;
+}
+.deviceActions {
+  justify-content: flex-end;
+  gap: 17px;
+  flex-wrap: wrap;
+}
+.deviceEdit {
+  grid-column: 1/-1;
+  background: var(--shade);
+  padding: 12px;
+  border-radius: 8px;
+}
+.deviceEdit input {
+  min-width: 0;
+  max-width: 100%;
+  padding: 9px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: 7px;
+}
+.deviceEdit small {
+  width: 100%;
+}
+.apps .panelhead,
+.validation .panelhead {
+  min-height: 0;
+  padding: 0;
+}
+.appTabs {
+  margin-top: 13px;
+  max-height: 144px;
+  overflow: auto;
+}
+.appCell {
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink);
+  font-weight: 530;
+}
+.mono small {
+  font:
+    11px "Inter Variable",
+    sans-serif;
+  margin-top: 4px;
+}
+.reviewBox,
+.evidenceIdentity {
+  padding: 14px;
+  background: var(--shade);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  display: grid;
+  gap: 9px;
+}
+.reviewBox h3 {
+  margin: 0;
+}
+.reviewBox .btn {
+  min-height: 33px;
+  padding: 5px 9px;
+  font-size: 12px;
+}
+.reviewBox .tools {
+  gap: 6px;
+}
+.valStats {
+  margin: 20px 0 17px;
+  gap: 16px;
+}
+.valStats strong {
+  display: block;
+  font-size: 25px;
+  letter-spacing: -0.6px;
+  margin-top: 4px;
+}
+.valStats > div + div {
+  border-left: 1px solid var(--line);
+  padding-left: 19px;
+}
+.mixBar {
+  height: 10px;
+  border-radius: 8px;
+  display: flex;
+  overflow: hidden;
+}
+.mixLegend {
+  margin-top: 12px;
+  gap: 9px 22px;
+}
+.mixLegend small {
+  gap: 7px;
+}
+.mixLegend b {
+  color: var(--ink);
+}
+.mixLegend i {
+  display: block;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}
+.mixLegend .benign,
+.mixBar .benign {
+  background: #0fb89e;
+}
+.mixLegend .class,
+.mixBar .class {
+  background: #e67551;
+}
+.mixLegend .unfamiliar,
+.mixBar .unfamiliar {
+  background: #6b8fe4;
+}
+.mixLegend .ambiguous,
+.mixBar .ambiguous {
+  background: #af83dd;
+}
+.outcomeGrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 18px;
+  gap: 22px;
+}
+.outcomeGrid > div {
+  background: var(--shade);
+  padding: 16px;
+  font-size: 13px;
+  border-radius: 9px;
+}
+.outcomeGrid .pair {
+  color: var(--sub);
+  gap: 7px;
+}
+.outcomeGrid .pair:last-child {
+  border: 0;
+  padding-bottom: 0;
+}
+.outcomeGrid .pair b {
+  color: var(--ink);
+}
+.queueRow {
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(115px, auto);
+}
+.queueRow span:last-child {
+  justify-content: flex-end;
+  color: var(--accent);
+  font-weight: 560;
+}
+.deviceActions .btn {
+  font-size: 12px;
+  min-height: 32px;
+}
+@media (max-width: 1080px) {
+  .coverageGrid button {
+    padding: 13px;
+    gap: 8px;
+  }
+  .coverageGrid button svg:last-child {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .coverageHead,
+  .coverageGrid button,
+  .deviceRow,
+  .queueRow {
+    padding: 14px;
+  }
+  .coverageGrid,
+  .outcomeGrid,
+  .queueRow {
+    grid-template-columns: 1fr;
+  }
+  .coverageGrid button + button {
+    border-left: none;
+    border-top: 1px solid var(--line);
+  }
+  .coverageGrid button svg:last-child {
+    display: block;
+  }
+  .coverageGrid button {
+    gap: 14px;
+  }
+  .coverageGrid small {
+    margin-top: 1px;
+  }
+  .deviceRow {
+    grid-template-columns: minmax(0, 1fr) minmax(100px, auto);
+    gap: 12px;
+  }
+  .deviceActions {
+    grid-column: 1/-1;
+    justify-content: flex-start;
+  }
+  .deviceName {
+    gap: 8px;
+  }
+  .queueRow {
+    gap: 9px;
+  }
+  .queueRow span:last-child {
+    justify-content: space-between;
+  }
+  .valStats {
+    gap: 8px;
+  }
+  .valStats > div + div {
+    padding-left: 10px;
+  }
+  .valStats small {
+    font-size: 11px;
+  }
+  .policyHistory {
+    margin: 0;
+  }
+  .metricHint {
+    margin: 0;
+  }
+  .explain {
+    padding: 0 15px 14px;
+  }
+  .appTabs {
+    max-height: 170px;
+  }
+}
+@media (max-width: 420px) {
+  .directory .deviceRow {
+    grid-template-columns: 1fr;
+  }
+  .helpLink {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}

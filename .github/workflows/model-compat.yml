@@ -6,6 +6,9 @@ on:
       - 'core/**'
       - 'requirements.txt'
       - 'tests/test_model_io.py'
+      - 'tests/test_attribution.py'
+      - 'capture.py'
+      - 'scripts/monitor.py'
       - '.github/workflows/model-compat.yml'
       - 'scripts/model_compat.py'
   pull_request:
@@ -47,3 +50,4 @@ jobs:
           path: compat-fixture/
       - run: python -m scripts.model_compat verify
       - run: python -m unittest discover -s tests -p test_model_io.py
+      - run: python -m unittest discover -s tests -p test_attribution.py -v

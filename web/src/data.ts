@@ -1,5 +1,39 @@
 export type Source = "demo" | "live" | "replay";
+export type Sensor = {
+  address: string;
+  gateway?: string;
+  platform: string;
+  app?: string;
+  lookup:
+    | "matched"
+    | "unmatched"
+    | "off"
+    | "other"
+    | "unsupported"
+    | "restricted"
+    | "unavailable"
+    | "datagram";
+};
+export type Review = {
+  label: "clear" | "expected" | "threat";
+  version: number;
+  actor: string;
+  ts: number;
+};
+export type Comparison = { total: number; alerts: number; suggested: number };
+export type Validation = {
+  model: string;
+  policy: string;
+  expected: Comparison;
+  threat: Comparison;
+};
 export type EventRow = {
+  uid?: string;
+  identity?: Sensor;
+  assessment?: "benign" | "class" | "unfamiliar" | "ambiguous";
+  review?: Review;
+  prediction_set?: string[];
+  outside_reference?: boolean;
   ts: number;
   src: string;
   dst: string;
@@ -74,6 +108,7 @@ export type Snapshot = {
   reports: Report[];
   model: Report | null;
   capture_policy?: string | null;
+  validation?: Validation | null;
   shift?: {
     psi: number;
     review: boolean;
@@ -123,12 +158,20 @@ export const localRange = (address: string) => {
     return a === "::1" || /^(fc|fd|fe[89ab])/.test(a);
   }
   const [x, y] = a.split(".").map(Number);
-  return x === 10 || x === 127 || (x === 192 && y === 168)
-    || (x === 172 && y >= 16 && y <= 31) || (x === 169 && y === 254);
+  return (
+    x === 10 ||
+    x === 127 ||
+    (x === 192 && y === 168) ||
+    (x === 172 && y >= 16 && y <= 31) ||
+    (x === 169 && y === 254)
+  );
 };
 export const shadowLabel = (status?: string) =>
-  status?.startsWith("unknown") ? "Outside / uncertain reference"
-    : status === "ambiguous" ? "Ambiguous reference" : "Within reference";
+  status?.startsWith("unknown")
+    ? "Outside / uncertain reference"
+    : status === "ambiguous"
+      ? "Ambiguous reference"
+      : "Within reference";
 export const playbook = (title: string) =>
   /periodic|bot|beacon/i.test(title)
     ? "Check whether the device runs a scheduled service. Compare its destination with approved software and review other hosts contacting the same peer."

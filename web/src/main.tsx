@@ -42,6 +42,7 @@ import "@fontsource-variable/inter/index.css";
 import "@fontsource-variable/jetbrains-mono/index.css";
 import {
   Source,
+  Review,
   Snapshot,
   EventRow,
   Incident,
@@ -61,7 +62,20 @@ import {
   shadowLabel,
 } from "./data";
 import { Traffic, Donut, Spark } from "./charts";
+import {
+  Apps,
+  Coverage,
+  Directory,
+  Labels,
+  observedSensor,
+  appStatus,
+  deviceRole,
+  ValidationLab,
+  ReviewBox,
+  assessmentText,
+} from "./live";
 import "./style.css";
+import "./live.css";
 const pages = [
   "Overview",
   "Incidents",
@@ -200,22 +214,44 @@ function App() {
     [peer, setPeer] = useState(""),
     [flow, setFlow] = useState<EventRow | null>(null),
     [showEarlier, setShowEarlier] = useState(false);
+  const [labels, setLabels] = useState<Labels>({});
+  const [chosenApp, setChosenApp] = useState("");
   const { source, anchor, role } = data;
   const currentPolicy = source === "live" ? data.capture_policy : null;
   const currentOnly = Boolean(currentPolicy && !showEarlier);
   const earlierEvents = currentPolicy
-    ? data.events.filter((e) => e.policy !== currentPolicy).length : 0;
+    ? data.events.filter((e) => e.policy !== currentPolicy).length
+    : 0;
   const earlierCases = currentPolicy
-    ? data.incidents.filter((c) => c.latest.policy !== currentPolicy).length : 0;
-  const incidents = data.incidents.filter((c) =>
-    !currentOnly || c.latest.policy === currentPolicy);
+    ? data.incidents.filter((c) => c.latest.policy !== currentPolicy).length
+    : 0;
+  const incidents = data.incidents.filter(
+    (c) => !currentOnly || c.latest.policy === currentPolicy,
+  );
   const active = incidents.filter((c) => c.state !== "Resolved");
-  const events = data.events.filter((r) =>
-    r.ts >= anchor - minutes * 60 && (!currentOnly || r.policy === currentPolicy));
+  const events = data.events.filter(
+    (r) =>
+      r.ts >= anchor - minutes * 60 &&
+      (!currentOnly || r.policy === currentPolicy),
+  );
+  const appEvents = events.filter(
+    (e) =>
+      !chosenApp ||
+      (chosenApp === ":unknown"
+        ? e.identity &&
+          e.proto === "TCP" &&
+          e.identity.lookup !== "other" &&
+          !e.identity.app
+        : e.identity?.app === chosenApp),
+  );
   const addresses = [
     ...new Set(
       data.events
-        .flatMap((e) => [e.src, e.dst])
+        .flatMap((e) =>
+          [e.src, e.dst, e.identity?.address, e.identity?.gateway].filter(
+            (a): a is string => !!a,
+          ),
+        )
         .concat(
           incidents.flatMap((c) => [c.src, c.latest.dst]),
           timeline.events.flatMap((e) => [e.src, e.dst]),
@@ -236,8 +272,21 @@ function App() {
     risk: Math.max(0, ...rows.filter((e) => e.src === addr).map((e) => e.risk)),
     volume: rows.reduce((n, r) => n + r.bytes, 0),
   })).sort((a, b) => b.risk - a.risk || b.volume - a.volume);
-  const localEndpoints = hosts.filter((h) => localRange(h.addr)).length;
-  const shadowEvents = events.filter((e) => e.model_mode === "shadow");
+  const sensor = source === "live" ? observedSensor(events) : undefined;
+  const endpointName = (a: string) =>
+    source === "live"
+      ? (!mask &&
+          a !== sensor?.address &&
+          a !== sensor?.gateway &&
+          labels[a]?.name) ||
+        deviceRole(a, sensor)
+      : "";
+  const localApp = (r: EventRow) =>
+    source === "live" ? appStatus(r, mask) : "";
+  const openReview = (r: EventRow) => {
+    setFlow(r);
+    openModal("flow");
+  };
   const stale =
     source === "live" && (!data.last || data.anchor - data.last > 120);
   const request = useRef(0);
@@ -246,6 +295,7 @@ function App() {
     interaction.current++;
     setPage(p);
     setFilter(q);
+    setChosenApp("");
     setQuery("");
     setLevel("All");
     setStatus("All");
@@ -299,6 +349,7 @@ function App() {
         setDrawerErr("");
         go("Overview");
         setMask(false);
+        setLabels({});
         setShowEarlier(false);
         setTimeline({ events: [], history: [] });
         setNote("");
@@ -395,6 +446,30 @@ function App() {
       setPending(false);
     }
   }
+  async function recordReview(r: EventRow, label: Review["label"]) {
+    const actionId = interaction.current;
+    const review = await api<Review>("reviews/live", key, {
+      uid: r.uid,
+      version: r.review?.version ?? 0,
+      label,
+    });
+    if (actionId !== interaction.current) return;
+    const apply = (event: EventRow) =>
+      event.uid === r.uid ? { ...event, review } : event;
+    setFlow((previous) => (previous ? apply(previous) : previous));
+    setSelected((previous) =>
+      previous ? { ...previous, latest: apply(previous.latest) } : previous,
+    );
+    setTimeline((previous) => ({
+      ...previous,
+      events: previous.events.map(apply),
+    }));
+    setData((previous) => ({
+      ...previous,
+      events: previous.events.map(apply),
+    }));
+    await refresh();
+  }
   function showEvent(e: EventRow) {
     const c = incidents.find((i) => i.id === e.case_id);
     if (c) {
@@ -463,6 +538,7 @@ function App() {
             <thead>
               <tr>
                 <th>Observed</th>
+                {source === "live" && <th>Local app</th>}
                 <th>Source</th>
                 <th>Destination</th>
                 <th>Protocol</th>
@@ -474,9 +550,18 @@ function App() {
               {rows.slice(0, max).map((r, i) => (
                 <tr key={i} onClick={() => showEvent(r)}>
                   <td>{date(r.ts)}</td>
-                  <td className="mono">{ip(r.src)}</td>
+                  {source === "live" && (
+                    <td className="appCell" title={localApp(r)}>
+                      {localApp(r)}
+                    </td>
+                  )}
+                  <td className="mono">
+                    {ip(r.src)}
+                    {source === "live" && <small>{endpointName(r.src)}</small>}
+                  </td>
                   <td className="mono">
                     {ip(r.dst)} · {r.port}
+                    {source === "live" && <small>{endpointName(r.dst)}</small>}
                   </td>
                   <td>{r.proto}</td>
                   <td>{bytes(r.bytes)}</td>
@@ -484,7 +569,14 @@ function App() {
                     <button className={"case " + (r.alert ? "flag" : "")}>
                       {r.title}
                     </button>
-                    {r.model_mode === "shadow" && <small>ML: {shadowLabel(r.shadow_status)}</small>}
+                    {r.model_mode === "shadow" && (
+                      <small>
+                        AI ·{" "}
+                        {r.assessment
+                          ? assessmentText[r.assessment]
+                          : shadowLabel(r.shadow_status)}
+                      </small>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -591,7 +683,10 @@ function App() {
       target: "Traffic",
     },
   ] as const;
-  const focus = hosts.find((h) => h.addr === peer) ?? hosts[0];
+  const focus =
+    hosts.find((h) => h.addr === peer) ??
+    hosts.find((h) => h.addr === sensor?.address) ??
+    hosts[0];
   const peers = focus
     ? [
         ...new Set(
@@ -613,9 +708,42 @@ function App() {
         <small>
           {date(r.ts)} · {r.proto} · {bytes(r.bytes)} · {r.collector}
         </small>
-        {r.capture_state && <p>Capture state: {r.capture_state}. Zero payload bytes can occur in normal TCP control packets.</p>}
+        {r.identity && (
+          <div className="evidenceIdentity">
+            <b>
+              {deviceRole(r.src, r.identity)} → {deviceRole(r.dst, r.identity)}
+            </b>
+            <small>Local application · {localApp(r)}</small>
+            {r.identity.app && (
+              <small>
+                Matched by local and remote TCP addresses and ports. Process
+                identity is an estimate.
+              </small>
+            )}
+          </div>
+        )}
+        {r.capture_state && (
+          <p>
+            {
+              (
+                {
+                  responded: "The initial TCP request received a reply.",
+                  refused: "A reset was observed in reply to the TCP request.",
+                  unanswered:
+                    "No reply was seen before the capture window closed.",
+                  partial: "Only part of this connection was visible.",
+                  datagram: "UDP has no TCP handshake to check.",
+                } as Record<string, string>
+              )[r.capture_state]
+            }{" "}
+            {r.bytes === 0 && "Control packets can have zero payload bytes."}
+          </p>
+        )}
         {source === "live" && currentPolicy && r.policy !== currentPolicy && (
-          <div className="warning">Earlier detection policy. Reassess this finding before using its severity or recommendation.</div>
+          <div className="warning">
+            Earlier detection policy. Reassess this finding before using its
+            severity or recommendation.
+          </div>
         )}
         <h3>What triggered this?</h3>
         {r.evidence.length ? (
@@ -626,18 +754,48 @@ function App() {
         {!!r.context?.length && (
           <>
             <h3>Context for review</h3>
-            {r.context.map((s, i) => <p key={i}>{s}</p>)}
+            {r.context.map((s, i) => (
+              <p key={i}>{s}</p>
+            ))}
           </>
+        )}
+        {source === "live" && r.assessment && r.uid && (
+          <ReviewBox
+            key={r.uid}
+            event={r}
+            readonly={role === "viewer" || mask}
+            record={(label) => recordReview(r, label)}
+          />
         )}
         {r.model && (
           <>
             {r.model_mode === "shadow" && (
-              <p><b>Research model in shadow mode</b> · {shadowLabel(r.shadow_status)}.
-                Unvalidated on captured traffic. This score does not trigger incidents or quarantine suggestions.</p>
+              <p>
+                <b>Research model in shadow mode</b> ·{" "}
+                {shadowLabel(r.shadow_status)}. Unvalidated on captured traffic.
+                This score does not trigger incidents or quarantine suggestions.
+              </p>
             )}
             <small>
               Model {r.model} · OOD p-value {r.p?.toFixed(4)}
             </small>
+            {r.assessment && (
+              <div className="evidenceIdentity">
+                <b>{assessmentText[r.assessment]}</b>
+                <p>
+                  {r.outside_reference
+                    ? "The flow differs from the model’s calibration sample."
+                    : !r.prediction_set?.length
+                      ? "No class met the prediction threshold."
+                      : "Prediction set · " + r.prediction_set.join(", ")}
+                </p>
+                <small>
+                  Leading class · {r.top_class}{" "}
+                  {r.confidence != null &&
+                    " · " + (r.confidence * 100).toFixed(1) + "% model score"}
+                </small>
+              </div>
+            )}
             {r.shap && (
               <>
                 <h3>Top contributors · {r.top_class}</h3>
@@ -812,7 +970,10 @@ function App() {
             <div className="tools">
               {["Overview", "Traffic", "Devices", "Network map"].includes(
                 page,
-              ) && timeWindow}
+              ) ||
+              (source === "live" && page === "Model lab")
+                ? timeWindow
+                : null}
               {page === "Overview" && (
                 <button
                   className="btn primary"
@@ -838,20 +999,37 @@ function App() {
               <button onClick={() => openModal("help")}>Setup guide</button>
             </div>
           )}
-          {currentPolicy && (
-            <div className="warning">
-              <ShieldCheck />
-              <span>
-                Live evidence policy · {showEarlier ? "Including earlier findings for review." : "Showing current-policy records only."}
-                {" "}ML is unvalidated on captured traffic and runs in shadow mode.
-                {" "}Earlier records retained ({earlierEvents} sampled flows, {earlierCases} listed incidents).
-              </span>
-              {(earlierEvents > 0 || earlierCases > 0 || showEarlier) && (
-                <button onClick={() => setShowEarlier(!showEarlier)}>
+          {currentPolicy &&
+            (earlierEvents > 0 || earlierCases > 0 || showEarlier) && (
+              <div className="policyHistory">
+                <span>
+                  {showEarlier
+                    ? "Including earlier policy"
+                    : "Earlier policy hidden"}{" "}
+                  · {earlierEvents} sampled flows · {earlierCases} listed
+                  incidents
+                </span>
+                <button
+                  className="link"
+                  onClick={() => setShowEarlier(!showEarlier)}
+                >
                   {showEarlier ? "Current policy only" : "Show earlier records"}
                 </button>
-              )}
-            </div>
+              </div>
+            )}
+          {source === "live" && page === "Overview" && (
+            <Coverage
+              events={events}
+              hosts={hosts}
+              ip={ip}
+              mask={mask}
+              online={!stale && !problem}
+              hasModel={!!data.model}
+              onDevices={() => go("Devices")}
+              onApps={() => go("Traffic")}
+              onModel={() => go("Model lab")}
+              onHelp={() => openModal("coverage")}
+            />
           )}
           {data.total > 1000 && (
             <div className="warning">
@@ -882,9 +1060,12 @@ function App() {
                 ))}
               </div>
               {source === "live" && (
-                <p className="small">
-                  {localEndpoints} private/local-range IP endpoints · {hosts.length - localEndpoints} other IP endpoints.
-                  {" "}Includes Internet peers observed by the sensor. This is not a router client inventory. For packet captures, bytes count transport payload, not wire traffic.
+                <p className="metricHint">
+                  IP endpoints include both sides of each flow. Packet bytes
+                  count transport payload.{" "}
+                  {events.length > 0 &&
+                    !events.some((r) => r.alert) &&
+                    "No flows in this sample triggered a rule. Unseen activity is still possible."}
                 </p>
               )}
               <div className="charts">
@@ -962,7 +1143,18 @@ function App() {
           )}
           {page === "Traffic" && (
             <>
-              <Traffic events={events} anchor={anchor} minutes={minutes} />
+              {source === "live" && (
+                <Apps
+                  events={events}
+                  mask={mask}
+                  selected={chosenApp}
+                  choose={(a) => {
+                    setChosenApp(a);
+                    setMax(40);
+                  }}
+                />
+              )}
+              <Traffic events={appEvents} anchor={anchor} minutes={minutes} />
               <section className="panel">
                 <div className="panelhead">
                   {find}
@@ -976,12 +1168,15 @@ function App() {
                   </button>
                 </div>
                 {eventTable(
-                  events.filter((e) =>
+                  appEvents.filter((e) =>
                     search(
                       [
                         ip(e.src),
                         ip(e.dst),
                         e.title,
+                        endpointName(e.src),
+                        endpointName(e.dst),
+                        localApp(e),
                         e.proto,
                         e.port,
                         e.alert ? "flagged" : "",
@@ -992,11 +1187,31 @@ function App() {
               </section>
             </>
           )}
-          {page === "Devices" && (
+          {page === "Devices" && source === "live" && (
+            <Directory
+              hosts={hosts}
+              sensor={sensor}
+              ip={ip}
+              filter={filter}
+              find={find}
+              anchor={anchor}
+              mask={mask}
+              labels={labels}
+              update={setLabels}
+              focus={(address) => {
+                go("Network map");
+                setPeer(address);
+              }}
+            />
+          )}
+          {page === "Devices" && source !== "live" && (
             <section className="panel">
               <div className="panelhead">
                 {find}
-                <span className="small">Observed IP addresses, including external peers; not a connected-device list</span>
+                <span className="small">
+                  Observed IP addresses, including external peers; not a
+                  connected-device list
+                </span>
               </div>
               <div className="scroll">
                 <table>
@@ -1025,7 +1240,11 @@ function App() {
                           <td>
                             <button className="case mono">{ip(h.addr)}</button>
                           </td>
-                          <td>{localRange(h.addr) ? "Private / local range" : "Other / external range"}</td>
+                          <td>
+                            {localRange(h.addr)
+                              ? "Private / local range"
+                              : "Other / external range"}
+                          </td>
                           <td>{h.rows.length}</td>
                           <td>{bytes(h.volume)}</td>
                           <td>
@@ -1061,7 +1280,7 @@ function App() {
                     >
                       {hosts.map((h) => (
                         <option key={h.addr} value={h.addr}>
-                          {ip(h.addr)}
+                          {ip(h.addr)} {endpointName(h.addr)}
                         </option>
                       ))}
                     </select>
@@ -1091,7 +1310,9 @@ function App() {
                     </svg>
                     <div className="node central">
                       <Monitor size={19} />
-                      {ip(focus.addr)}
+                      {focus.addr === sensor?.address
+                        ? "Sensor PC"
+                        : ip(focus.addr)}
                     </div>
                     {peers.map((p, i) => {
                       const t = (i * 2 * Math.PI) / peers.length;
@@ -1106,7 +1327,11 @@ function App() {
                           }}
                         >
                           <Server size={14} />
-                          {ip(p)}
+                          {p === sensor?.address
+                            ? "Sensor PC"
+                            : p === sensor?.gateway
+                              ? "Gateway"
+                              : ip(p)}
                         </button>
                       );
                     })}
@@ -1185,6 +1410,16 @@ function App() {
           )}
           {page === "Model lab" && (
             <>
+              {source === "live" && data.validation && (
+                <ValidationLab
+                  events={events}
+                  stats={data.validation}
+                  open={openReview}
+                  ip={ip}
+                  mask={mask}
+                  minutes={minutes}
+                />
+              )}
               <section className="panel pad">
                 <h2>
                   {source === "demo"
@@ -1197,21 +1432,18 @@ function App() {
                   {source === "demo"
                     ? "This workspace uses illustrative events. Connect to your local service to inspect training runs."
                     : source === "live"
-                      ? "The live evidence policy uses observed connection attempts and explicit rules. The active CIC model scores full features in shadow mode until live feature compatibility and detection quality are validated."
+                      ? data.model
+                        ? "Live AI scores are diagnostic only. The CIC results below measure offline dataset performance."
+                        : "An active model is required for live AI comparison. Rule-based monitoring is available."
                       : "CIC feature replay supports XGBoost, Mondrian prediction sets and the OOD gate. Packet captures use the conservative evidence policy with shadow scoring; Zeek records use rules and behaviour only."}
                 </p>
-                {source === "live" && shadowEvents.length > 0 && (
+                {source !== "live" && (
                   <p>
-                    Shadow-scored sample: {shadowEvents.length} observations ·{" "}
-                    {shadowEvents.filter((e) => e.shadow_status?.startsWith("unknown")).length} outside / uncertain reference.
-                    These counts measure model novelty, not confirmed attacks.
+                    Run a local smoke test with{" "}
+                    <code>python train.py --synthetic --autoencoder</code>.
+                    Synthetic candidates cannot be activated.
                   </p>
                 )}
-                <p>
-                  Run a local smoke test with{" "}
-                  <code>python train.py --synthetic --autoencoder</code>.
-                  Synthetic candidates cannot be activated.
-                </p>
               </section>
               {source !== "demo" && (
                 <section className="panel pad">
@@ -1320,11 +1552,12 @@ function App() {
                 </button>
               </div>
               <div className="pair">
-                Presentation mode · mask addresses and hide notes
+                Presentation mode · hide addresses, labels, apps and notes
                 <button
                   className="btn"
                   onClick={() => {
                     setFilter("");
+                    setChosenApp("");
                     setMask(!mask);
                   }}
                 >
@@ -1435,6 +1668,39 @@ function App() {
           </button>
         </Drawer>
       )}
+      {modal === "coverage" && (
+        <Drawer title="What’s monitored?" close={close}>
+          <h3>Your sensor</h3>
+          <p>
+            The collector reads IPv4 TCP and UDP packets visible on the selected
+            network adapter. Other Wi-Fi devices need their own sensor or
+            authorized gateway visibility. The number of addresses includes
+            Internet services.
+          </p>
+          <h3>Live alerts</h3>
+          <p>
+            Botnet-X checks for patterns of unsuccessful TCP attempts, unusually
+            high SYN activity and destinations on your local watchlist. It can
+            miss other threats. A quiet dashboard cannot certify a device is
+            safe.
+          </p>
+          <h3>Application names</h3>
+          <p>
+            On Windows, start the collector with <code>--apps</code> to match
+            TCP sockets to executable names. Matching is approximate and can
+            miss short connections. Names are stored with local observations and
+            included in raw exports.
+          </p>
+          <h3>Protection limits</h3>
+          <p>
+            AI scores stay in Model lab for review. Quarantine is a simulation.
+            Botnet-X does not change firewall rules or remove malware.
+          </p>
+          <button className="btn primary" onClick={() => go("Devices")}>
+            See observed addresses <ArrowRight />
+          </button>
+        </Drawer>
+      )}
       {modal === "help" && (
         <Drawer title="Getting started" close={close}>
           <h3>Explore a sample incident</h3>
@@ -1501,7 +1767,9 @@ function App() {
               </button>
             ))}
           {hosts
-            .filter((h) => search(ip(h.addr), query))
+            .filter((h) =>
+              search(ip(h.addr) + " " + endpointName(h.addr), query),
+            )
             .slice(0, 10)
             .map((h) => (
               <button
@@ -1512,15 +1780,15 @@ function App() {
                   setPeer(h.addr);
                 }}
               >
-                {ip(h.addr)}
+                {ip(h.addr)} {endpointName(h.addr)}
                 <Monitor />
               </button>
             ))}
           {!pages.some((p) => search(p, query)) &&
             !incidents.some((c) => match(c, query)) &&
-            !hosts.some((h) => search(ip(h.addr), query)) && (
-              <Empty>No matches</Empty>
-            )}
+            !hosts.some((h) =>
+              search(ip(h.addr) + " " + endpointName(h.addr), query),
+            ) && <Empty>No matches</Empty>}
         </Drawer>
       )}
       {modal === "export" && (
@@ -1544,13 +1812,20 @@ function App() {
           <p>
             The JSON export contains {events.length} flow observations,{" "}
             {incidents.length} incidents across all dates and recent audit
-            entries. It includes private addresses and notes.
+            entries. It includes private addresses, app names, reviews and
+            notes.
           </p>
           <button
             className="btn"
             disabled={mask}
             onClick={() => {
-              save("botnet-x-" + source, { ...data, events, incidents, minutes, currentOnly });
+              save("botnet-x-" + source, {
+                ...data,
+                events,
+                incidents,
+                minutes,
+                currentOnly,
+              });
               close();
               toast("Export prepared");
             }}

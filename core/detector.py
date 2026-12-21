@@ -1,19 +1,53 @@
 """Convert validated observations into evidence. No firewall or network writes."""
 
-from pathlib import Path
-from collections import deque
-from ipaddress import ip_address
-from typing import Literal
-import time
 import math
+import time
+from collections import deque
+from ipaddress import IPv4Address, ip_address
+from pathlib import Path
+from typing import Literal
+
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field, IPvAnyAddress, model_validator
+
 from core import model
-from core.schema import FEATURES, DISCRETE_COLS
-from core.engine import Engine
+from core.attribution import ipv4, process_name
 from core.behaviour import BehaviourTracker
-from core.rules import evaluate_rules
+from core.engine import Engine
 from core.live import CAPTURE_POLICY, CaptureTracker, capture_rules
+from core.rules import evaluate_rules
+from core.schema import DISCRETE_COLS, FEATURES
+
+
+class SensorIdentity(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    address: IPv4Address
+    gateway: IPv4Address | None = None
+    platform: Literal["Windows", "Linux", "Darwin", "Other"]
+    lookup: Literal[
+        "off",
+        "unsupported",
+        "unavailable",
+        "unmatched",
+        "restricted",
+        "matched",
+        "other",
+        "datagram",
+    ]
+    app: str | None = Field(default=None, min_length=1, max_length=100)
+
+    @model_validator(mode="after")
+    def validate_identity(self):
+        if not ipv4(self.address) or (
+            self.gateway and (not ipv4(self.gateway) or self.address == self.gateway)
+        ):
+            raise ValueError("Invalid adapter or gateway")
+        if (self.lookup == "matched") != bool(self.app) or (
+            self.app
+            and (self.platform != "Windows" or process_name(self.app) != self.app)
+        ):
+            raise ValueError("Expected only a matched Windows executable name")
+        return self
 
 
 class Flow(BaseModel):
@@ -22,13 +56,30 @@ class Flow(BaseModel):
     dst: IPvAnyAddress
     proto: Literal["TCP", "UDP"]
     collector: Literal["scapy", "zeek", "flow"] = "flow"
-    capture_state: Literal["responded", "refused", "unanswered", "partial", "datagram"] | None = None
+    identity: SensorIdentity | None = None
+    capture_state: (
+        Literal["responded", "refused", "unanswered", "partial", "datagram"] | None
+    ) = None
     ts: float = Field(default_factory=time.time, gt=0, lt=4102444800)
     features: dict[str, float] = Field(max_length=34)
     uid: str = Field(min_length=8, max_length=100, pattern=r"^[a-zA-Z0-9_.:-]+$")
 
     @model_validator(mode="after")
     def schema(self):
+        if self.identity:
+            local = self.identity.address
+            other = local not in (self.src, self.dst) or self.src == self.dst
+            if (
+                self.collector != "scapy"
+                or self.src.version != 4
+                or self.dst.version != 4
+                or (self.identity.lookup == "other") != other
+                or (
+                    not other
+                    and (self.identity.lookup == "datagram") != (self.proto == "UDP")
+                )
+            ):
+                raise ValueError("Inconsistent live sensor metadata")
         fields = (
             set(FEATURES)
             if self.collector != "zeek"
@@ -58,13 +109,19 @@ class Flow(BaseModel):
         s, f = self.capture_state, self.features
         if s is not None:
             if self.collector != "scapy" or (s == "datagram") != (self.proto == "UDP"):
-                raise ValueError("Capture state requires matching packet collector and protocol")
+                raise ValueError(
+                    "Capture state requires matching packet collector and protocol"
+                )
             if s == "unanswered" and (
-                f["bwd_pkts"] != 0 or f["syn_cnt"] < 1
-                or f["syn_cnt"] != f["fwd_pkts"] or f["ack_cnt"] != 0
+                f["bwd_pkts"] != 0
+                or f["syn_cnt"] < 1
+                or f["syn_cnt"] != f["fwd_pkts"]
+                or f["ack_cnt"] != 0
                 or f["fwd_bytes"] != 0
             ):
-                raise ValueError("Unanswered attempt needs observed SYN-only traffic without replies")
+                raise ValueError(
+                    "Unanswered attempt needs observed SYN-only traffic without replies"
+                )
             if s == "refused" and (
                 f["bwd_pkts"] < 1 or f["rst_cnt"] < 1 or f["syn_cnt"] < 1
             ):
@@ -221,6 +278,8 @@ class Detector:
     def score_capture(self, flow, row):
         """Capture-backed alerts require packet evidence; CIC model stays in shadow."""
         f, src, dst = flow.features, row["src"], row["dst"]
+        if self.live and flow.identity:
+            row["identity"] = flow.identity.model_dump(mode="json", exclude_none=True)
         state = flow.capture_state or "partial"
         flags, reasons, context = self.capture_tracker.assess(
             src, dst, self.clock, f, state
@@ -256,6 +315,8 @@ class Detector:
                 p=g["ood_pval"],
                 confidence=float(g["proba"][k]),
                 top_class=b["class_names"][k],
+                prediction_set=g.get("set_classes", []),
+                outside_reference=bool(g.get("ood_triggered", False)),
             )
             if name or g["status"] != "known" or k != 0:
                 _, contrib = model.explain(b, X)

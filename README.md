@@ -2,7 +2,7 @@
 
 A local network monitoring and incident review console. Open a flagged connection, inspect the evidence, compare activity across IP endpoints and record a decision. The browser starts with sample data. You choose when to connect to a private workspace.
 
-**0.1 · Local preview · Live evidence policy v2** · No cloud account or paid API required. Quarantine is a simulation. Keep the service on loopback. This build has not been validated for unattended production use.
+**0.2 · Local preview · Monitoring and review** · No cloud account or paid API required. Quarantine is a simulation. Keep the service on loopback. This build has not been validated for unattended production use.
 
 ## Start here
 
@@ -15,6 +15,21 @@ Install **Python 3.12** and **Node.js 22.12+** with npm. Download the [source ZI
 | Docker Compose | Run **docker compose up --build -d** and open [localhost](http://127.0.0.1:8765). |
 
 First launch downloads dependencies, builds the UI and creates local role keys. Later launches reuse that installation until inputs change. In Demo mode, open **Periodic connections**, choose **Investigate**, and add a note. The demo is illustrative and resets on reload. No sensor is started by the launcher.
+
+### Monitor an installed Windows computer
+
+After initial setup, stop any running collector and console. With Npcap installed, open **monitor.cmd**. Choose the number beside an authorized network adapter. Press Y to include the local Windows executable name when a TCP socket can be matched, or press Enter to skip app lookup. The launcher uses the existing Python environment and built UI. After a source update, use **start.cmd** once to build the UI unless the update already includes a matching web/dist.
+
+Open the private **Live sensor** workspace using the analyst key from `data/access.json`. Keep this key private. The console and collector run in separate windows. Press Ctrl+C in the collector window first, then in the server window.
+
+| Where | What you can check |
+| --- | --- |
+| Overview | Which adapter address is reporting, its configured gateway and the limits of monitoring |
+| Devices | Local-range, other and group addresses. Add optional IP labels for the current browser session |
+| Traffic | Matched Windows TCP applications, unknown connections and per-flow evidence |
+| Model lab | Current-model shadow results alongside live rules. Review verified activity and export aggregate counts |
+
+A sensor observes the traffic visible to its selected adapter. Other clients on a home router may be invisible. Quarantine remains a simulation. See [the operating guide](docs/operations.md) for privacy, review and troubleshooting.
 
 ### Try a real import without capturing your network
 
