@@ -46,7 +46,9 @@ def launch():
     with socket.socket() as check:
         if check.connect_ex(("127.0.0.1", 8765)) == 0:
             raise SystemExit(
-                "Port 8765 is already in use. Stop the previous server and try again."
+                "Port 8765 is busy. If Botnet-X already shows Running, keep that session open. "
+                "If it shows No signal, check the existing collector and server windows before restarting. "
+                "This launcher has not stopped any processes."
             )
     from scapy.all import conf
 
@@ -64,7 +66,11 @@ def launch():
         "y",
         "yes",
     )
-    print("Starting the dashboard in a separate window. Keep both windows open.")
+    print("Botnet-X 0.4 | Starting a separate dashboard. Keep both windows open.")
+    if diagnostics:
+        print(
+            "To compare this sample while monitoring, double-click diagnostics.cmd in the project folder."
+        )
     server = subprocess.Popen(
         [sys.executable, "run.py"], creationflags=subprocess.CREATE_NEW_CONSOLE
     )

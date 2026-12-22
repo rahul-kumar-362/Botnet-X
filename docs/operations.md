@@ -44,9 +44,9 @@ The local database grows until you prune. Example: `python manage.py prune repla
 - Quarantine plans and expected-cost decisions have no effect on the network. Withdraw a plan before resolving its incident. There is no operating-system firewall adapter.
 - To enable local draft summaries, install and start Ollama on the same machine and set BX_OLLAMA_MODEL to a locally available model name before starting the native service. Up to eight events' findings, protocol, port, risk and model evidence go to loopback. IP addresses and notes are omitted. Verify generated text manually. The assistant cannot take actions. This integration is optional and disabled by default.
 
-## Collector health in 0.3
+## Collector health
 
-Update the console, web build and collector together. Keep the existing database and active model. Version 0.3 has no new database schema or Python dependency. Run one live collector per server. Overview shows the last session reported to this server process. The dashboard counts traffic in a separate rolling sample that can include previous sessions.
+Update the console, web build and collector together. Keep the existing database and active model. Version 0.4 uses the 0.3 database and Python dependencies. Run one live collector per server. Overview shows the last session reported to this server process. The dashboard counts traffic in a separate rolling sample that can include previous sessions.
 
 - **Running** means the collector is reporting. Monitor the delivered count and last flow separately. A quiet link, wrong interface or upstream loss can leave a running collector without observations.
 - **Capture gaps** indicates a queue drop, a delivery without confirmation or an early capacity flush during this session. Expand Collector health to distinguish them. Zero queue drops cannot establish complete capture. Npcap, network adapter and driver losses remain unknown.
@@ -86,3 +86,25 @@ App names, adapter addresses, gateway metadata and labels from the model review 
 Select **Model lab** in Live. Check the selected time window, the number of eligible scores and the actual rule-alert count. Only newly scored packet observations with prediction sets for the active model and policy qualify for the queue. Older records continue to appear in Traffic. The displayed sample is time-filtered after the hourly 1,000-record cap. To review a specific app, select it in Traffic, open a flow and check the timestamps and socket attribution. The chart and rows both follow the application selection.
 
 Analyst and admin roles may mark an individual eligible flow as expected or a confirmed threat when independent evidence supports it. Leave uncertain observations unreviewed. Clear a mistaken label in the same drawer. Concurrent changes are version-checked. The last label, reviewer role and time are stored locally for each reviewed observation. This is separate from incident resolution. Pruning the underlying live flow also removes its review. Retained review totals cover all dates for the active model and policy. Export counts provides a summary without addresses, app names or individual records.
+
+## Reviewing connection patterns
+
+Open **Overview → Connection patterns** or **Traffic**. The server keeps a separate in-memory review list across all apps for 30 minutes. It is independent of the selected chart window, app filters and the latest 1,000 dashboard flows. The counters below the explanations are cumulative for this collector session. A new session or server restart clears the list. A reported gap on an observation clears tracking history. Unreported driver losses remain possible.
+
+The checks use outgoing IPv4 TCP attempts tied to this sensor. The group key includes source, destination, service port and the estimated local app when available. Incomplete app matches can split evidence. Connections to the sensor itself and its known gateway are excluded. The service counts a submitted flow once per committed identifier. It estimates start times from end time and duration.
+
+- Regular exchanges require eight connections with replies and nonzero payload in each direction spanning at least three minutes. The median gap must be 15–240 seconds. At least six of seven gaps must fall within 20% of the median, with no gap under half or over 2.2 times that median. At least six of eight total payload sizes must fall within 40% of their median. Check backups, polling, sync and updates.
+- Repeated failures require at least six unanswered or reset attempts to one service over 60–600 seconds. There must be at least three groups separated by 20 seconds or more. A reply ends that run. A recent matched episode can still show a later reply. Check connectivity, retries and sensor drops before escalating.
+- Histories are bounded to 4,096 keys for each check, eight successful exchanges and up to 64 attempts per key. Only the latest matching record per kind and key is shown, capped to 25 rows overall. An irregular new exchange may clear a periodic match. Age and capacity limits can remove evidence. No match does not establish safety.
+
+The rules that open incidents remain separate. A retry pattern to one service is different from a fan-out incident across several targets. Treat app names as estimates. A monitoring session cannot establish who else is on the router. No network action is taken.
+
+## Private diagnostic comparison
+
+Keep the collector and server open. Expand **Overview → Collector health**. In a session started with monitor.cmd and diagnostics enabled, this shows the exact generated name outside presentation mode. Custom paths stay in the terminal. An empty sample can occur before the first completed flow. If the sample is still being written, wait for 2,000 rows for a stable summary. A stopped shorter sample can also be used.
+
+Double-click **diagnostics.cmd** separately in the project folder. It only lists the ten most recent original timestamped monitor filenames in data. Check the date and size, then enter the matching number. It uses the current active trusted model and writes data/comparison-*.json. Repeating the operation creates another report. Older manually named files stay accessible via the offline CLI in the research guide. No sample is fabricated when missing. The summary records the sample and report times, model identifier and aggregate counts. Raw samples can still reveal traffic characteristics. Keep them private.
+
+An active sample includes the first 2,000 completed observations from its session. **Model lab → Export counts** summarizes the selected part of the latest 1,000 hourly observations and includes a separate pattern count for 30 minutes. These numbers can differ. The counts export omits addresses, app names and diagnostic filenames. The ordinary Overview export contains sensitive data.
+
+If port 8765 is busy, avoid opening another monitor. Check the existing console and collector first. Only stop a server you recognize when you are ready to restart monitoring. Never terminate all Python processes.

@@ -2,7 +2,15 @@
 
 A local network monitoring and incident review console. Open a flagged connection, inspect the evidence, compare activity across IP endpoints and record a decision. The browser starts with sample data. You choose when to connect to a private workspace.
 
-**0.3 · Local preview · Capture reliability and model validation** · No cloud account or paid API required. Quarantine is a simulation. Keep the service on loopback. This build has not been validated for unattended production use.
+**0.4 · Local preview · Connection patterns and model diagnostics** · No cloud account or paid API required. Quarantine is a simulation. Keep the service on loopback. This build has not been validated for unattended production use.
+
+## Upgrading from 0.3 on Windows
+
+The 0.4 update preserves the existing database, model and sensor configuration. There are no new Python dependencies. Leave both windows open until you have the update ready. During the update, monitoring will pause. Stop the collector first and allow final delivery, then stop the server. Back up the installation privately. Merge the updated files into the folder containing monitor.cmd. Never remove or share data, models, or .venv. For a source-only checkout, rebuild the UI with start.cmd, then stop that server before opening monitor.cmd. The Windows package already contains the built UI.
+
+Start **monitor.cmd** once. Confirm **Settings → Console version** shows 0.4.0 and **Overview → Collector health** shows recent delivery. Keep the dashboard and collector running. Open **Traffic → Connection patterns** to review regular exchanges and repeated failures. Each pattern is a lead for investigation. It cannot raise an incident. Review [the new experiments and their limitations](docs/research.md#version-04-experiments) before interpreting the results.
+
+If you selected diagnostics at startup, expand **Collector health** for the exact file name. Double-click **diagnostics.cmd** in File Explorer to generate a local report without interrupting capture. **Model lab → Export counts** works without any diagnostic files.
 
 ## Start here
 
@@ -26,8 +34,8 @@ Open the private **Live sensor** workspace using the analyst key from `data/acce
 | --- | --- |
 | Overview | Expand **Collector health** to check delivery, queue drops and diagnostic progress. See the adapter address and gateway |
 | Devices | Local-range, other and group addresses. Add optional IP labels for the current browser session |
-| Traffic | Matched Windows TCP applications, unknown connections, repeat intervals and per-flow evidence |
-| Model lab | Compare full TCP flag counts and first-packet flags on the same windows. **Export counts** includes the latest collector report |
+| Traffic | Matched Windows TCP applications, regular connections, repeated failures and per-flow evidence |
+| Model lab | Compare flag counts and standard deviations on matched TCP windows. Inspect why the model abstained. **Export counts** includes the latest collector report |
 
 A sensor observes the traffic visible to its selected adapter. Other clients on a home router may be invisible. Quarantine remains a simulation. See [the operating guide](docs/operations.md) for privacy, review and troubleshooting.
 

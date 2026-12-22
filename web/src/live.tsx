@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import {
   CollectorHealth,
+  Rhythms,
   EventRow,
   Review,
   Sensor,
@@ -71,9 +72,11 @@ export function collectorStatus(h: CollectorHealth) {
 }
 
 function SessionHealth({
+  mask,
   h,
   offline,
 }: {
+  mask: boolean;
   h: CollectorHealth;
   offline: boolean;
 }) {
@@ -125,8 +128,18 @@ function SessionHealth({
       </p>
       {h.diagnostics != null && (
         <p>
-          Private sample in the data folder. The collector window shows its
-          exact filename. Collection continues after 2,000 rows.
+          {h.diagnostic_file && !mask ? (
+            <>
+              Private sample ·{" "}
+              <code style={{ overflowWrap: "anywhere" }}>
+                data/{h.diagnostic_file}
+              </code>
+              . Open <b>diagnostics.cmd</b> to compare this file locally.{" "}
+            </>
+          ) : (
+            "Private sample · Check the collector window for the file name. "
+          )}
+          Collection continues after 2,000 rows. Keep both windows open.
         </p>
       )}
     </details>
@@ -237,7 +250,7 @@ export function Coverage({
           <ChevronRight />
         </button>
       </div>
-      {health && <SessionHealth h={health} offline={offline} />}
+      {health && <SessionHealth mask={mask} h={health} offline={offline} />}
     </section>
   );
 }
@@ -616,7 +629,116 @@ export function ReviewBox({
     </div>
   );
 }
+export function PatternReview({
+  patterns,
+  mask,
+  ip,
+}: {
+  patterns: Rhythms;
+  mask: boolean;
+  ip: IP;
+}) {
+  return (
+    <section className="panel pad validation rhythms">
+      <div className="panelhead">
+        <h2>Connection patterns</h2>
+        <small>Last 30 min · All apps · Review only</small>
+      </div>
+      <div className="patternTotals">
+        <div>
+          <b>{patterns.periodic}</b> Regular exchanges
+        </div>
+        <div>
+          <b>{patterns.count - patterns.periodic}</b> Repeated failures
+        </div>
+      </div>
+      <p>
+        Looks for recurring outbound TCP connections to one address and port. A
+        pattern can come from a scheduled app or a service outage. It cannot
+        trigger a block or an incident.
+      </p>
+      {patterns.rows.map((r) => (
+        <details
+          key={JSON.stringify([r.kind, r.src, r.dst, r.port, r.app])}
+          className="patternRow"
+        >
+          <summary>
+            <strong>
+              {r.kind === "periodic" ? "Regular exchange" : "Repeated failures"}
+            </strong>{" "}
+            · {ip(r.dst)} · TCP {r.port} ·{" "}
+            {mask ? "App hidden" : r.app || "App unknown"} · {r.samples}{" "}
+            attempts
+          </summary>
+          <p>
+            {ip(r.src)} → {ip(r.dst)} · {date(r.first)} to {date(r.last)} ·{" "}
+            {r.span} s
+          </p>
+          {r.kind === "periodic" ? (
+            <>
+              <p>
+                {r.regular} of 7 gaps within 20% of the {r.interval} s median.{" "}
+                {r.similar} of 8 payload totals within 40% of{" "}
+                {bytes(r.typical_bytes)}.
+              </p>
+              <p>Gaps in seconds · {r.gaps.join(" · ")}</p>
+              <p>
+                Compare this timing with your app’s sync or update schedule.
+                Confirm the process before deciding what it means.
+              </p>
+            </>
+          ) : (
+            <>
+              <p>
+                {r.bursts} groups of attempts separated by at least 20 s.{" "}
+                {r.unanswered} without a visible reply,{" "}
+                {r.samples - r.unanswered} reset.{" "}
+                {r.later_reply
+                  ? "A later reply was seen."
+                  : "No later reply recorded for this group."}
+              </p>
+              <p>
+                Check network reliability and app retries. Missing packets can
+                look like a failure.
+              </p>
+            </>
+          )}
+        </details>
+      ))}
+      {patterns.count > patterns.rows.length && (
+        <p>Showing the latest {patterns.rows.length} matches.</p>
+      )}
+      <details className="patternRow">
+        <summary>What was checked?</summary>
+        <p>
+          Since the session started · {patterns.eligible} exchanges with data
+          both ways · {patterns.failed} failed attempts · {patterns.evictions}{" "}
+          groups evicted at capacity.
+        </p>
+        <p>
+          This list uses a separate 30-minute history on the server, independent
+          of the chart and filters. Only the sensor’s own connections are
+          checked, excluding the gateway. App matches are estimates. A restart
+          clears the history.
+        </p>
+        <p>
+          Regular exchanges require eight connections over at least three
+          minutes. Repeated failures require at least six attempts in three
+          groups over one to ten minutes. Slow, continuous or incomplete traffic
+          can be missed.
+        </p>
+      </details>
+      {patterns.gap && (
+        <p>
+          Capture gaps interrupted this session. Earlier patterns were cleared.
+        </p>
+      )}
+    </section>
+  );
+}
+
 export function ValidationLab({
+  patterns,
   events,
   health,
   stats,
@@ -627,6 +749,7 @@ export function ValidationLab({
 }: {
   events: EventRow[];
   stats: Validation;
+  patterns?: Rhythms | null;
   health?: CollectorHealth | null;
   open: (r: EventRow) => void;
   ip: IP;
@@ -639,6 +762,30 @@ export function ValidationLab({
     (r) => r.assessment && r.model === stats.model && r.policy === stats.policy,
   );
   const paired = eligible.filter((r) => !!r.first_packet_assessment);
+  const common = paired.filter((r) => !!r.spread_assessment);
+  const spreads = {
+    tcp_windows: common.length,
+    raw: common.filter((r) => r.assessment === "unfamiliar").length,
+    first: common.filter((r) => r.first_packet_assessment === "unfamiliar")
+      .length,
+    first_plus_sample_sd: common.filter(
+      (r) => r.spread_assessment === "unfamiliar",
+    ).length,
+    changed: common.filter(
+      (r) => r.spread_assessment !== r.first_packet_assessment,
+    ).length,
+  };
+  const causes = { outside: 0, empty: 0, both: 0, unspecified: 0 };
+  for (const r of eligible) {
+    if (r.assessment !== "unfamiliar") continue;
+    const empty = r.prediction_set?.length === 0;
+    if (r.outside_reference === undefined || !r.prediction_set)
+      causes.unspecified++;
+    else if (r.outside_reference && empty) causes.both++;
+    else if (r.outside_reference) causes.outside++;
+    else if (empty) causes.empty++;
+    else causes.unspecified++;
+  }
   const comparison = {
     tcp_windows: paired.length,
     input_changed: paired.filter((r) => r.flag_input_changed).length,
@@ -704,8 +851,20 @@ export function ValidationLab({
                 breakdown,
                 capture_states: states,
                 first_packet_experiment: comparison,
+                spread_experiment: spreads,
+                unfamiliar_reasons: causes,
+                pattern_counts_30min: patterns
+                  ? {
+                      periodic: patterns.periodic,
+                      retry: patterns.count - patterns.periodic,
+                      gap: patterns.gap,
+                      evictions: patterns.evictions,
+                    }
+                  : null,
                 retained_reviews: stats,
-                collector_session: health ?? null,
+                collector_session: health
+                  ? { ...health, diagnostic_file: undefined }
+                  : null,
                 collector_scope:
                   "Last collector report. Session counters and sample counts cover different intervals. Driver losses are unknown.",
                 scope:
@@ -755,6 +914,19 @@ export function ValidationLab({
                 </small>
               ))}
             </div>
+            <details className="patternRow">
+              <summary>Why were flows unfamiliar?</summary>
+              <p>
+                {causes.outside} outside the model’s reference only ·{" "}
+                {causes.empty} with no supported class only · {causes.both} with
+                both signals · {causes.unspecified} without enough detail.
+              </p>
+              <p>
+                Unfamiliar means the model lacks support for a decision. The
+                cause can include different capture methods or normal traffic
+                absent from training.
+              </p>
+            </details>
           </>
         ) : (
           <p>
@@ -802,6 +974,25 @@ export function ValidationLab({
             Waiting for TCP observations with first-packet flags from the
             updated collector.
           </p>
+        )}
+        {!!common.length && (
+          <details className="patternRow">
+            <summary>
+              Sample standard deviation test · {common.length} paired TCP
+              windows
+            </summary>
+            <p>
+              Unfamiliar on the same windows · {spreads.raw} original ·{" "}
+              {spreads.first} first packet flags ·{" "}
+              {spreads.first_plus_sample_sd} first packet flags plus sample
+              standard deviations.
+            </p>
+            <p>
+              The last step changed {spreads.changed} categories. It adjusts
+              packet size and timing spread in a copy of the inputs. No live
+              rules or model weights change.
+            </p>
+          </details>
         )}
         {!!states.length && (
           <div className="scroll stateTable">

@@ -23,6 +23,7 @@ from core.detector import Detector, Flow, active_bundle, indicators
 from core.live import CAPTURE_POLICY
 from core.monitor import population_shift
 from core.pipeline import Health, HealthStore
+from core.rhythm import RhythmTracker
 from core.store import Conflict, Store
 from core.validation import ReviewError
 
@@ -73,6 +74,8 @@ def create_app(db_url=None, tokens=None):
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.state.store = store
     collector = HealthStore()
+    rhythms = RhythmTracker()
+    session = None
     app.add_middleware(
         TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"]
     )
@@ -153,7 +156,12 @@ def create_app(db_url=None, tokens=None):
     def report_health(report: Health, actor=Depends(role)):
         if actor != "sensor":
             raise HTTPException(403, "Sensor key required")
-        collector.update(report)
+        nonlocal rhythms, session
+        with store.lock:
+            if session != report.session:
+                session = report.session
+                rhythms = RhythmTracker()
+            collector.update(report)
         return {"ok": True}
 
     @app.post("/api/flows/{source}")
@@ -166,17 +174,27 @@ def create_app(db_url=None, tokens=None):
             )
         if source == "live" and not -5 <= time.time() - flow.ts <= 120:
             raise HTTPException(422, "Use replay for historical observations")
-        return store.ingest(source, flow, detectors[source])
+        if source != "live":
+            return store.ingest(source, flow, detectors[source])
+        with store.lock:
+            result = store.ingest(source, flow, detectors[source])
+            # Count only successfully committed, distinct observations.
+            if not result["duplicate"]:
+                rhythms.capture(flow)
+            return result
 
     @app.get("/api/overview/{source}")
     def overview(source: Source, actor=Depends(user)):
         result = store.snapshot(source, bundle["report"]["id"] if bundle else None)
+        with store.lock:
+            patterns = rhythms.snapshot(result["anchor"]) if source == "live" else None
         reports = [
             json.loads(p.read_text())
             for p in sorted(Path("models").glob("*/report.json"), reverse=True)[:10]
         ]
         return dict(
             **result,
+            rhythms=patterns,
             role=actor,
             collector=collector.snapshot() if source == "live" else None,
             shift=population_shift(result["events"]),

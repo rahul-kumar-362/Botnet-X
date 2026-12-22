@@ -12,6 +12,7 @@ import argparse
 import json
 import os
 import queue
+import re
 import signal
 import threading
 import time
@@ -26,7 +27,7 @@ import httpx
 import numpy as np
 
 from core.attribution import InterfaceContext, interface_info
-from core.pipeline import Pipeline
+from core.pipeline import SAMPLE_NAME, Pipeline
 
 API = "http://127.0.0.1:8765/api/flows/"
 diagnostic_writer = None
@@ -395,6 +396,12 @@ def live_capture(adapter, client):
     worker = Pipeline(
         send, heartbeat, lambda: diagnostic_count if diagnostic_writer else None
     )
+    if diagnostic_writer is not None and getattr(diagnostic_writer, "name", None):
+        target = Path(diagnostic_writer.name)
+        if target.parent.resolve() == Path("data").resolve() and re.fullmatch(
+            SAMPLE_NAME, target.name
+        ):
+            worker.diagnostic_file = target.name
     pipeline = worker
     sniffer = AsyncSniffer(
         iface=adapter, prn=received, store=False, started_callback=ready.set

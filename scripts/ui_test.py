@@ -2,9 +2,14 @@
 
 import json
 import os
+import sys
+import time
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from core.schema import FEATURES  # noqa: E402
 
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=os.getenv("BX_CHROME"))
@@ -83,6 +88,7 @@ with sync_playwright() as p:
         session="a" * 32,
         phase="running",
         diagnostics=1,
+        diagnostic_file="live-baseline-20261222-172000-123456.jsonl",
         diagnostic_error=False,
         packet_drops=1,
     )
@@ -96,16 +102,79 @@ with sync_playwright() as p:
         assert response.ok, response.status
 
     heartbeat("running")
+    features = dict.fromkeys(FEATURES, 0)
+    features.update(dst_port=443, duration=1, fwd_pkts=1, syn_cnt=1)
+    for i in (0, 5, 31, 36, 65, 70):
+        response = page.request.post(
+            "http://127.0.0.1:8765/api/flows/live",
+            headers={"Authorization": "Bearer " + tokens["sensor"]},
+            data=dict(
+                uid=f"synthetic-{i}",
+                ts=time.time() - 85 + i,
+                src="192.0.2.1",
+                dst="198.51.100.4",
+                proto="TCP",
+                features=features,
+                first_flags=2,
+                collector="scapy",
+                capture_state="unanswered",
+                identity=dict(
+                    address="192.0.2.1",
+                    platform="Windows",
+                    lookup="matched",
+                    app="sample.exe",
+                ),
+            ),
+        )
+        assert response.ok, response.status
     button("Replay")
     button("Live sensor")
     contains("Capture gaps")
     page.locator(".sessionHealth summary").click()
     contains("Packet queue drops")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    contains("live-baseline-20261222-172000-123456.jsonl")
+    page.locator(".patternLink").click()
+    contains("Connection patterns")
+    page.locator(".rhythms summary").first.click()
+    contains("3 groups of attempts")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    if os.getenv("BX_UI_MODEL"):
+        button("Open menu")
+        button("Model lab")
+        contains("Sample standard deviation test")
+        with page.expect_download() as download:
+            button("Export counts")
+        body = download.value.path().read_text()
+        counts = json.loads(body)
+        assert counts["pattern_counts_30min"]["retry"] == 1
+        assert counts["spread_experiment"]["tcp_windows"] == 6
+        assert not any(
+            item in body
+            for item in ("192.0.", "sample.exe", "live-baseline-", "198.51.")
+        )
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    button("Open menu")
+    button("Settings")
+    contains("0.4.0")
+    page.locator(".pair").filter(has_text="Presentation mode").get_by_role(
+        "button"
+    ).click()
+    button("Open menu")
+    button("Traffic")
+    contains("App hidden")
+    assert not any(
+        term in page.locator("body").inner_text()
+        for term in ("192.0.2.1", "198.51.100.4", "sample.exe")
+    )
+    button("Open menu")
+    button("Overview")
+    page.locator(".sessionHealth summary").click()
+    assert "live-baseline-" not in page.locator("body").inner_text()
     heartbeat("stopped")
     expect(page.locator("body")).to_contain_text("Collection stopped.", timeout=12500)
     assert not errors, errors
     print(
-        "PASS: demo review, search, map, nine mobile views, live no-data, replay, roles, persisted audit and collector state"
+        "PASS: demo review, search, map, nine mobile views, live no-data, replay, roles, persisted audit, collector state, pattern review and privacy masking"
     )
     browser.close()

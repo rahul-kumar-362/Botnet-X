@@ -22,3 +22,31 @@ def category(gate):
     if gate["status"] != "known" or not gate.get("set_classes"):
         return "unfamiliar"
     return "benign" if gate["set_classes"] == ["BENIGN"] else "class"
+
+
+def sample_spreads(features):
+    """Isolate sample SD vs population SD. Each interarrival series has n-1 gaps."""
+    result = features.copy()
+    fwd, back = features["fwd_pkts"], features["bwd_pkts"]
+    for key, n in (
+        ("fwd_pkt_std", fwd),
+        ("bwd_pkt_std", back),
+        ("iat_std", fwd + back - 1),
+        ("fwd_iat_std", fwd - 1),
+        ("bwd_iat_std", back - 1),
+    ):
+        if n > 1:
+            result[key] *= (n / (n - 1)) ** 0.5
+    return result
+
+
+def cause(gate):
+    if category(gate) != "unfamiliar":
+        return None
+    outside = bool(gate.get("ood_triggered"))
+    empty = not gate.get("set_classes")
+    if outside and empty:
+        return "both"
+    if outside:
+        return "outside"
+    return "empty" if empty else "unspecified"

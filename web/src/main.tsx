@@ -73,6 +73,7 @@ import {
   appStatus,
   deviceRole,
   ValidationLab,
+  PatternReview,
   ReviewBox,
   assessmentText,
 } from "./live";
@@ -255,6 +256,7 @@ function App() {
           ),
         )
         .concat(
+          (data.rhythms?.rows ?? []).flatMap((e) => [e.src, e.dst]),
           incidents.flatMap((c) => [c.src, c.latest.dst]),
           timeline.events.flatMap((e) => [e.src, e.dst]),
         ),
@@ -1086,6 +1088,20 @@ function App() {
               onHelp={() => openModal("coverage")}
             />
           )}
+          {source === "live" && page === "Overview" && data.rhythms && (
+            <button className="panel patternLink" onClick={() => go("Traffic")}>
+              <Radio size={18} />
+              <span>
+                <b>Connection patterns · {data.rhythms.count}</b>
+                <small>
+                  {data.rhythms.periodic} regular exchanges ·{" "}
+                  {data.rhythms.count - data.rhythms.periodic} repeated failures
+                  · Last 30 min · Review only
+                </small>
+              </span>
+              <ChevronRight size={18} />
+            </button>
+          )}
           {data.total > 1000 && (
             <div className="warning">
               Traffic and topology use the latest 1,000 of {data.total} hourly
@@ -1208,6 +1224,9 @@ function App() {
                     setMax(40);
                   }}
                 />
+              )}
+              {source === "live" && data.rhythms && (
+                <PatternReview patterns={data.rhythms} mask={mask} ip={ip} />
               )}
               <Traffic events={appEvents} anchor={anchor} minutes={minutes} />
               <section className="panel">
@@ -1485,6 +1504,7 @@ function App() {
                 <ValidationLab
                   events={events}
                   stats={data.validation}
+                  patterns={data.rhythms}
                   health={health}
                   open={openReview}
                   ip={ip}
@@ -1617,6 +1637,9 @@ function App() {
           {page === "Settings" && (
             <section className="panel pad">
               <h2>Workspace settings</h2>
+              <div className="pair">
+                Console version<b>0.4.0 · Local preview</b>
+              </div>
               <div className="pair">
                 Dark appearance
                 <button className="btn" onClick={() => setDark(!dark)}>
@@ -1800,9 +1823,10 @@ function App() {
           </p>
           <p>
             In Live sensor, expand Collector health on Overview to check for
-            drops and see how many diagnostic rows were saved. Pressing Ctrl+C
-            in the collector stops monitoring. Wait for delivery to finish
-            before closing the server.
+            drops and see the diagnostic filename. Double-click diagnostics.cmd
+            to generate an aggregate comparison while capture runs. Pressing
+            Ctrl+C in the collector stops monitoring. Wait for delivery to
+            finish before closing the server.
           </p>
           <h3>Manual capture on an authorized interface</h3>
           <p>

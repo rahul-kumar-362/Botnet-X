@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, IPvAnyAddress, model_validato
 from core import model
 from core.attribution import ipv4, process_name
 from core.behaviour import BehaviourTracker
-from core.compat import category, first_packet_features
+from core.compat import category, first_packet_features, sample_spreads
 from core.engine import Engine
 from core.live import CAPTURE_POLICY, CaptureTracker, capture_rules
 from core.rules import evaluate_rules
@@ -331,11 +331,20 @@ class Detector:
                 and b["report"].get("source") == "CIC-IDS-2017"
             )
             candidate = first_packet_features(f, flow.first_flags) if paired else f
-            X = pd.DataFrame([f, candidate] if candidate != f else [f])[b["features"]]
+            inputs = [f]
+            if paired and candidate != f:
+                inputs.append(candidate)
+            first_idx = len(inputs) - 1
+            if paired:
+                adjusted = sample_spreads(candidate)
+                if adjusted != candidate:
+                    inputs.append(adjusted)
+            X = pd.DataFrame(inputs)[b["features"]]
             scores = model.gate(b, X)
             g = scores[0]
             if paired:
-                row["first_packet_assessment"] = category(scores[-1])
+                row["first_packet_assessment"] = category(scores[first_idx])
+                row["spread_assessment"] = category(scores[-1])
                 row["flag_input_changed"] = candidate != f
             k = int(g["proba"].argmax())
             row.update(

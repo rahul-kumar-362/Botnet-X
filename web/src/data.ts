@@ -45,8 +45,39 @@ export type CollectorHealth = {
   max_lag_ms: number;
   diagnostics: number | null;
   diagnostic_error: boolean;
+  diagnostic_file?: string | null;
+};
+type Pattern = {
+  src: string;
+  dst: string;
+  port: number;
+  app: string | null;
+  samples: number;
+  first: number;
+  last: number;
+  span: number;
+} & (
+  | {
+      kind: "periodic";
+      interval: number;
+      regular: number;
+      similar: number;
+      typical_bytes: number;
+      gaps: number[];
+    }
+  | { kind: "retry"; unanswered: number; bursts: number; later_reply: boolean }
+);
+export type Rhythms = {
+  eligible: number;
+  failed: number;
+  evictions: number;
+  gap: boolean;
+  count: number;
+  periodic: number;
+  rows: Pattern[];
 };
 export type EventRow = {
+  spread_assessment?: "benign" | "class" | "unfamiliar" | "ambiguous";
   first_packet_assessment?: "benign" | "class" | "unfamiliar" | "ambiguous";
   flag_input_changed?: boolean;
   capture_gap?: boolean;
@@ -120,6 +151,7 @@ export type Report = {
   autoencoder?: { unseen_flag_rate: number; benign_flag_rate: number };
 };
 export type Snapshot = {
+  rhythms?: Rhythms | null;
   collector?: CollectorHealth | null;
   source: Source;
   anchor: number;

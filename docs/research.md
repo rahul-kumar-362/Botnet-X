@@ -97,3 +97,48 @@ For an optional private diagnostic file, replace the filename below with the one
 ```sh
 python -m eval.reliability --sample data/live-baseline.jsonl
 ```
+
+## Version 0.4 experiments
+
+### Packet measurement check
+
+The capped CIC cache contains 6,352 forward and 1,177 backward rows with exactly two packets of unequal lengths in that direction. Standard deviation divided by the length difference was approximately 0.7071 in both groups. This matches sample standard deviation for two values. The packet collector computes population standard deviation (0.5 of the difference for two values). The extra comparison uses sample standard deviation in a copy of the first-flag input. Multiply by sqrt(n/(n-1)) for n > 1. Directional packet counts determine the number of size measurements. For timings, n is the relevant packet count minus one. Extending this conversion to interarrival times is an experiment. Other timing, segmentation and measurement differences may remain.
+
+The dashboard compares all three versions only on TCP windows with all three scores. Unfamiliar results are split into outside the calibration reference, empty prediction set, both, or insufficient detail. These measure support for the model decision. Changing the features can reduce the unfamiliar count while also increasing missed threats. The active alert policy, saved model and human reviews are unchanged.
+
+### One-class packet shape baseline
+
+Run `python -m eval.novelty` with a locally generated and trusted CIC cache. This fits a separate 5-nearest-neighbour index on unique Monday through Wednesday benign shapes, without addresses, time, ports, flags or labels as features. Its ten features are packet count, bytes, minimum, maximum and mean payload size in each direction. The score is mean neighbour distance after log1p and standardization fitted on that reference. Thursday benign shapes supply empirical upper-tail ranks. Exact shape matches with the fitting set are excluded from calibration. The code excludes Friday from both stages.
+
+The capped-cache run used 5,569 fitting shapes and 2,550 calibration shapes. After the existing 75 full-feature exclusions, 4,241 more test rows shared shapes with the benign reference or calibration pool. The results below apply only to the remaining Friday morning rows.
+
+| Friday sample | Rows | Suggested at 1% | Suggested at 5% |
+| --- | ---: | ---: | ---: |
+| Bot | 738 | 44 | 51 |
+| BENIGN | 1,412 | 14 | 70 |
+| Unique Bot shapes | 71 | 43 | 46 |
+| Unique BENIGN shapes | 1,336 | 14 | 68 |
+
+Repeated shapes dominate the Bot sample. Counting unique shapes alone would substantially overstate coverage of the actual rows. These subsets differ from the earlier Friday experiment. The candidate stays offline.
+
+### Independent traffic sources for timing checks
+
+`python -m eval.iot23 path/to/conn.log.labeled` reads a small [IoT-23](https://www.stratosphereips.org/datasets-iot23) connection log locally. Multiple paths are allowed. Each file has its own tracker. Only text connection metadata is needed. The tool requires the labeled Zeek format, at most 100,000 records per file and 16 KiB per line. Inputs are sorted by observed start time. No active model, adapter, packet replay or network access is needed.
+
+In this experiment, Zeek history supplies proxies for an initial SYN, a reply, a refusal or unanswered activity. Only IPv4 TCP rows of at most 60 seconds with no reported missing bytes and a recognized attempt are eligible. Missing durations on single attempts count as zero. A successful exchange also needs nonzero bytes in both directions for the periodic check. The offline tracker has no Windows application, sensor or gateway identity. All eligible rows enter the tracker in time order. Labels score the triggering row only. C2 includes malicious rows with detail C&C or a C&C- prefix. A group may include both benign and malicious activity. One trigger is a matching observation, and a single group can produce many triggers.
+
+Reproduction used nine small text logs from [this pinned third-party mirror](https://github.com/Esperosa/salticus/tree/efb56905f9276e6f6e4ac85eff8a6c936cbdcd74/labs/datasets/iot23). The first seven informed development. The last two were evaluated after the timing checks were written. This convenience sample is exploratory and cannot estimate home-network accuracy.
+
+| Capture | SHA-256 prefix | C2 eligible / total | C2 retry / periodic triggers | Benign eligible / total | Benign triggers |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Honeypot 4 | aebe40ea0e | 0 / 0 | 0 / 0 | 133 / 452 | 0 |
+| Honeypot 5 | f36db06e7d | 0 / 0 | 0 / 0 | 252 / 1,374 | 0 |
+| Honeypot 7 | fb37fb3839 | 0 / 0 | 0 / 0 | 0 / 130 | 0 |
+| 20 | ef48ad72f6 | 13 / 16 | 3 / 0 | 0 / 3,193 | 0 |
+| 21 | b63db259ae | 11 / 14 | 3 / 0 | 0 / 3,272 | 0 |
+| 42 | 269fa1b22d | 2 / 3 | 0 / 0 | 1,990 / 4,420 | 0 |
+| 44 | 12cd99bcda | 13 / 25 | 7 / 0 | 0 / 211 | 0 |
+| 34 | d69e49b2aa | 6,698 / 6,706 | 0 / 38 | 99 / 1,923 | 41 |
+| 8 | 4877ca8f0f | 8,222 / 8,222 | 8,206 / 0 | 0 / 2,181 | 0 |
+
+The table omits other attack types, reported separately in the CLI. Capture 8 contributes 8,206 repeated triggers for just two source/destination/service groups. Capture 34 has 41 benign retry triggers for one group. Capture 42 had no C2 match. Scheduled requests, legitimate retries, capture loss, long-lived connections and unsupported protocols limit applicability. These checks remain review-only. A separate test with independently labeled endpoint captures, varied applications and a frozen configuration is still needed.

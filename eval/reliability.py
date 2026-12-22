@@ -8,7 +8,7 @@ from pathlib import Path
 import pandas as pd
 
 from core import model
-from core.compat import FLAGS, category, first_packet_features
+from core.compat import FLAGS, category, cause, first_packet_features, sample_spreads
 from core.detector import Flow, active_bundle
 from core.schema import FEATURES, KNOWN_CLASSES
 
@@ -51,7 +51,9 @@ def read_sample(path):
 
 def tally(results):
     counts = Counter(category(g) for g in results)
+    reasons = Counter(cause(g) for g in results)
     return dict(
+        reasons={k: reasons[k] for k in ("outside", "empty", "both", "unspecified")},
         rows=len(results),
         suggested=len(results) - counts["benign"],
         **{k: counts[k] for k in ("benign", "unfamiliar", "ambiguous", "class")},
@@ -76,7 +78,17 @@ def diagnostics(bundle, rows):
             ]
         )[FEATURES]
         candidate = model.gate(bundle, adjusted)
+        spread = pd.DataFrame([sample_spreads(f) for f in adjusted.to_dict("records")])[
+            FEATURES
+        ]
+        experiment = (
+            candidate if spread.equals(adjusted) else model.gate(bundle, spread)
+        )
         comparison = dict(
+            first_plus_sample_sd=tally(experiment),
+            sd_changed_categories=sum(
+                category(a) != category(b) for a, b in zip(candidate, experiment)
+            ),
             full_counts=tally(original),
             first_packet=tally(candidate),
             changed_categories=sum(

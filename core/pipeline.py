@@ -16,6 +16,9 @@ STALE = 20
 Count = Annotated[int, Field(strict=True, ge=0, le=2**53 - 1)]
 
 
+SAMPLE_NAME = r"^live-baseline-[0-9]{8}-[0-9]{6}-[0-9]{6}\.jsonl$"
+
+
 class Health(BaseModel):
     model_config = ConfigDict(extra="forbid")
     session: str = Field(pattern=r"^[0-9a-f]{32}$")
@@ -32,6 +35,7 @@ class Health(BaseModel):
     delivered: Count
     early_flushes: Count
     diagnostics: Count | None
+    diagnostic_file: str | None = Field(default=None, pattern=SAMPLE_NAME)
     diagnostic_error: bool = Field(strict=True)
     max_lag_ms: Count
 
@@ -80,6 +84,7 @@ class Pipeline:
         self.count = self.packet_peak = self.packet_drops = self.max_lag_ms = 0
         self.flow_peak = self.flow_drops = self.unconfirmed = self.delivered = 0
         self.early_flushes = 0
+        self.diagnostic_file = None
         self.diagnostic_error = False
         self.error = None
         self.last_gap = float("-inf")
@@ -156,6 +161,7 @@ class Pipeline:
             delivered=self.delivered,
             early_flushes=self.early_flushes,
             diagnostics=self.diagnostic_count(),
+            diagnostic_file=self.diagnostic_file,
             diagnostic_error=self.diagnostic_error,
             max_lag_ms=self.max_lag_ms,
         )

@@ -8,7 +8,7 @@ if not exist ".venv\Scripts\python.exe" (
 )
 ".venv\Scripts\python.exe" -m scripts.monitor
 if errorlevel 1 (
-  echo Monitoring did not start or the collector stopped unexpectedly.
+  echo This launch did not complete. Review the message above.
   pause
   exit /b 1
 )
