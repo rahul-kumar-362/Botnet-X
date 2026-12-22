@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, IPvAnyAddress, model_validato
 from core import model
 from core.attribution import ipv4, process_name
 from core.behaviour import BehaviourTracker
+from core.compat import category, first_packet_features
 from core.engine import Engine
 from core.live import CAPTURE_POLICY, CaptureTracker, capture_rules
 from core.rules import evaluate_rules
@@ -57,6 +58,8 @@ class Flow(BaseModel):
     proto: Literal["TCP", "UDP"]
     collector: Literal["scapy", "zeek", "flow"] = "flow"
     identity: SensorIdentity | None = None
+    first_flags: int | None = Field(default=None, strict=True, ge=0, le=63)
+    capture_gap: bool = Field(default=False, strict=True)
     capture_state: (
         Literal["responded", "refused", "unanswered", "partial", "datagram"] | None
     ) = None
@@ -107,6 +110,12 @@ class Flow(BaseModel):
         if self.features["dst_port"] > 65535:
             raise ValueError("Bad port")
         s, f = self.capture_state, self.features
+        if self.capture_gap and self.collector != "scapy":
+            raise ValueError("Capture gaps require a packet collector")
+        if self.first_flags is not None:
+            if self.collector != "scapy" or self.proto != "TCP":
+                raise ValueError("First flags require captured TCP")
+            first_packet_features(f, self.first_flags)
         if s is not None:
             if self.collector != "scapy" or (s == "datagram") != (self.proto == "UDP"):
                 raise ValueError(
@@ -187,7 +196,9 @@ class Detector:
         f = flow.features
         src, dst = str(flow.src), str(flow.dst)
         ts = flow.ts
-        if self.clock - ts > 90:  # Starting a new offline time segment
+        if (
+            not self.live and self.clock - ts > 90
+        ):  # Starting a new offline time segment
             self.tracker.reset()
             self.capture_tracker.reset()
             self.peers.clear()
@@ -281,12 +292,20 @@ class Detector:
         if self.live and flow.identity:
             row["identity"] = flow.identity.model_dump(mode="json", exclude_none=True)
         state = flow.capture_state or "partial"
+        signals = {}
         flags, reasons, context = self.capture_tracker.assess(
-            src, dst, self.clock, f, state
+            src, dst, self.clock, f, state, observed=flow.ts, details=signals
         )
+        if signals:
+            row["signals"] = signals
         rule, rule_reasons, rule_context = capture_rules(f, flow.proto, state)
         reasons.extend(rule_reasons)
         context.extend(rule_context)
+        if flow.capture_gap:
+            context.append(
+                "The collector lost data in the last 90 seconds. Check coverage before interpreting missing replies."
+            )
+            row["capture_gap"] = True
         risk = self.capture_tracker.record_outcome(
             src, "known", 0, 0, flags, bool(rule)
         )
@@ -305,8 +324,19 @@ class Detector:
         )
         if self.engine is not None and flow.collector != "zeek":
             b = self.engine.b
-            X = pd.DataFrame([f])[b["features"]]
-            g = model.gate(b, X)[0]
+            # Compare exactly the same TCP window twice. Only the legacy
+            # model input gets first-packet flags. Rules and SHAP use full counts.
+            paired = (
+                flow.first_flags is not None
+                and b["report"].get("source") == "CIC-IDS-2017"
+            )
+            candidate = first_packet_features(f, flow.first_flags) if paired else f
+            X = pd.DataFrame([f, candidate] if candidate != f else [f])[b["features"]]
+            scores = model.gate(b, X)
+            g = scores[0]
+            if paired:
+                row["first_packet_assessment"] = category(scores[-1])
+                row["flag_input_changed"] = candidate != f
             k = int(g["proba"].argmax())
             row.update(
                 model=b["report"]["id"],
@@ -319,7 +349,7 @@ class Detector:
                 outside_reference=bool(g.get("ood_triggered", False)),
             )
             if name or g["status"] != "known" or k != 0:
-                _, contrib = model.explain(b, X)
+                _, contrib = model.explain(b, X.iloc[:1])
                 row["shap"] = sorted(
                     contrib.items(), key=lambda item: abs(item[1]), reverse=True
                 )[:5]

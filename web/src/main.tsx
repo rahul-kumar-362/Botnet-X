@@ -65,6 +65,8 @@ import { Traffic, Donut, Spark } from "./charts";
 import {
   Apps,
   Coverage,
+  collectorStatus,
+  hasLoss,
   Directory,
   Labels,
   observedSensor,
@@ -289,6 +291,15 @@ function App() {
   };
   const stale =
     source === "live" && (!data.last || data.anchor - data.last > 120);
+  const health = source === "live" ? data.collector : null;
+  const connected = health
+    ? health.phase === "running" && !health.stale
+    : !stale;
+  const signal = health
+    ? collectorStatus(health)
+    : stale
+      ? "No signal"
+      : "Receiving";
   const request = useRef(0);
   const interaction = useRef(0);
   function go(p: Page, q = "") {
@@ -569,6 +580,11 @@ function App() {
                     <button className={"case " + (r.alert ? "flag" : "")}>
                       {r.title}
                     </button>
+                    {r.signals?.periodic && (
+                      <small>
+                        Periodic · {r.signals.periodic.interval} s mean interval
+                      </small>
+                    )}
                     {r.model_mode === "shadow" && (
                       <small>
                         AI ·{" "}
@@ -796,6 +812,16 @@ function App() {
                 </small>
               </div>
             )}
+            {r.first_packet_assessment && (
+              <p>
+                First-packet experiment ·{" "}
+                {assessmentText[r.first_packet_assessment]}.{" "}
+                {r.flag_input_changed
+                  ? "TCP flag inputs differed."
+                  : "TCP flag inputs matched."}{" "}
+                No effect on alerts.
+              </p>
+            )}
             {r.shap && (
               <>
                 <h3>Top contributors · {r.top_class}</h3>
@@ -935,7 +961,12 @@ function App() {
             <button className="mode" onClick={() => openModal("workspace")}>
               <i
                 className={
-                  source === "demo" || stale || problem ? "amber" : "green"
+                  source === "demo" ||
+                  !connected ||
+                  problem ||
+                  (health && hasLoss(health))
+                    ? "amber"
+                    : "green"
                 }
               />
               {source === "demo"
@@ -944,9 +975,7 @@ function App() {
                   ? "Disconnected"
                   : source === "replay"
                     ? "Replay"
-                    : stale
-                      ? "No signal"
-                      : "Receiving"}
+                    : signal}
             </button>
           </div>
         </header>
@@ -961,9 +990,13 @@ function App() {
                     ? "Offline replay · Times follow the recording"
                     : problem
                       ? "Offline · Last retrieved snapshot"
-                      : stale
-                        ? "No recent traffic · Coverage unknown"
-                        : "Last flow " + ago(anchor, data.last!)}
+                      : health && !connected
+                        ? signal + " · Showing retained observations"
+                        : stale
+                          ? health
+                            ? "Collector running · No recent flow"
+                            : "No recent traffic · Coverage unknown"
+                          : "Last flow " + ago(anchor, data.last!)}
                 {page === "Overview" && "  ·  " + date(anchor)}
               </div>
             </div>
@@ -991,7 +1024,27 @@ function App() {
               <button onClick={() => refresh()}>Retry</button>
             </div>
           )}
-          {source === "live" && stale && (
+          {health &&
+            !problem &&
+            (!connected || hasLoss(health) || health.diagnostic_error) && (
+              <div className="warning">
+                <Radio />
+                {health.stale
+                  ? "Collector heartbeat missing. Check the sensor terminal."
+                  : health.phase === "stopped"
+                    ? "Collection stopped. Previous incidents remain open for review."
+                    : health.phase === "failed"
+                      ? "Collector failed. Check the terminal before restarting."
+                      : health.phase === "draining"
+                        ? "Finishing queued observations."
+                        : ""}
+                {hasLoss(health) &&
+                  " Coverage may be incomplete. Review queue drops and delivery in Overview."}
+                {health.diagnostic_error &&
+                  " Diagnostic file write failed. Check disk space."}
+              </div>
+            )}
+          {source === "live" && stale && !health && (
             <div className="warning">
               <Radio />
               No flow received in two minutes. Check the sensor before assessing
@@ -1023,7 +1076,9 @@ function App() {
               hosts={hosts}
               ip={ip}
               mask={mask}
-              online={!stale && !problem}
+              health={health}
+              offline={!!problem}
+              online={connected && !problem}
               hasModel={!!data.model}
               onDevices={() => go("Devices")}
               onApps={() => go("Traffic")}
@@ -1158,6 +1213,20 @@ function App() {
               <section className="panel">
                 <div className="panelhead">
                   {find}
+                  {source === "live" &&
+                    (filter === "periodic" ||
+                      appEvents.some((e) => e.signals?.periodic)) && (
+                      <button
+                        className="btn"
+                        onClick={() =>
+                          setFilter(filter === "periodic" ? "" : "periodic")
+                        }
+                      >
+                        {filter === "periodic"
+                          ? "Clear periodic filter"
+                          : "Periodic only"}
+                      </button>
+                    )}
                   <button
                     className="btn"
                     onClick={() =>
@@ -1180,6 +1249,8 @@ function App() {
                         e.proto,
                         e.port,
                         e.alert ? "flagged" : "",
+                        e.capture_state,
+                        e.signals?.periodic ? "periodic" : "",
                       ].join(" "),
                     ),
                   ),
@@ -1414,6 +1485,7 @@ function App() {
                 <ValidationLab
                   events={events}
                   stats={data.validation}
+                  health={health}
                   open={openReview}
                   ip={ip}
                   mask={mask}
@@ -1719,10 +1791,23 @@ function App() {
             Use the workspace picker and connect to Replay with your local key.
             The chart ends at the last recorded flow.
           </p>
-          <h3>Observe your network</h3>
+          <h3>Monitor this Windows computer</h3>
           <p>
-            Only on an authorized interface, run the collector with capture
-            permissions. Replace the interface name as needed.
+            After installation, close the old collector and server. Open
+            <code> monitor.cmd</code> once and choose an adapter you have
+            permission to monitor. App matching and private diagnostics are
+            optional. Keep both windows open.
+          </p>
+          <p>
+            In Live sensor, expand Collector health on Overview to check for
+            drops and see how many diagnostic rows were saved. Pressing Ctrl+C
+            in the collector stops monitoring. Wait for delivery to finish
+            before closing the server.
+          </p>
+          <h3>Manual capture on an authorized interface</h3>
+          <p>
+            Use a separate terminal with capture permissions and replace the
+            interface name.
           </p>
           <code className="block">python capture.py --iface eth0</code>
           <p>

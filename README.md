@@ -2,7 +2,7 @@
 
 A local network monitoring and incident review console. Open a flagged connection, inspect the evidence, compare activity across IP endpoints and record a decision. The browser starts with sample data. You choose when to connect to a private workspace.
 
-**0.2 · Local preview · Monitoring and review** · No cloud account or paid API required. Quarantine is a simulation. Keep the service on loopback. This build has not been validated for unattended production use.
+**0.3 · Local preview · Capture reliability and model validation** · No cloud account or paid API required. Quarantine is a simulation. Keep the service on loopback. This build has not been validated for unattended production use.
 
 ## Start here
 
@@ -18,18 +18,20 @@ First launch downloads dependencies, builds the UI and creates local role keys. 
 
 ### Monitor an installed Windows computer
 
-After initial setup, stop any running collector and console. With Npcap installed, open **monitor.cmd**. Choose the number beside an authorized network adapter. Press Y to include the local Windows executable name when a TCP socket can be matched, or press Enter to skip app lookup. The launcher uses the existing Python environment and built UI. After a source update, use **start.cmd** once to build the UI unless the update already includes a matching web/dist.
+After initial setup, stop any running collector and console. With Npcap installed, open **monitor.cmd**. Choose the number beside an authorized network adapter. Press Y to include the local Windows executable name when a TCP socket can be matched, or press Enter to skip app lookup. At the separate diagnostics prompt, press Y only if you want a private local sample of up to 2,000 flow summaries. Press Enter to skip. The launcher uses the existing Python environment and built UI. After a source update, use **start.cmd** once to build the UI unless the update already includes a matching web/dist.
 
-Open the private **Live sensor** workspace using the analyst key from `data/access.json`. Keep this key private. The console and collector run in separate windows. Press Ctrl+C in the collector window first, then in the server window.
+Open the private **Live sensor** workspace using the analyst key from `data/access.json`. Keep this key private. The console and collector run in separate windows. To stop, press Ctrl+C in the collector window and wait for its final delivery report. Then stop the server with Ctrl+C. Keep both running while you review live traffic.
 
 | Where | What you can check |
 | --- | --- |
-| Overview | Which adapter address is reporting, its configured gateway and the limits of monitoring |
+| Overview | Expand **Collector health** to check delivery, queue drops and diagnostic progress. See the adapter address and gateway |
 | Devices | Local-range, other and group addresses. Add optional IP labels for the current browser session |
-| Traffic | Matched Windows TCP applications, unknown connections and per-flow evidence |
-| Model lab | Current-model shadow results alongside live rules. Review verified activity and export aggregate counts |
+| Traffic | Matched Windows TCP applications, unknown connections, repeat intervals and per-flow evidence |
+| Model lab | Compare full TCP flag counts and first-packet flags on the same windows. **Export counts** includes the latest collector report |
 
 A sensor observes the traffic visible to its selected adapter. Other clients on a home router may be invisible. Quarantine remains a simulation. See [the operating guide](docs/operations.md) for privacy, review and troubleshooting.
+
+The [offline evaluation guide](docs/research.md#testing-unseen-bot-traffic) includes a day-held-out Bot test and a feature comparison. Investigate missed replies with the collector counters visible. Driver loss remains unknown.
 
 ### Try a real import without capturing your network
 

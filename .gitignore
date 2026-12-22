@@ -28,3 +28,6 @@ dist-demo/
 backups/
 eval/results.json
 .codex/
+.recovery/
+upload/
+live-baseline-*.jsonl

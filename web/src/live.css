@@ -382,3 +382,109 @@
     justify-content: flex-start;
   }
 }
+
+.sessionHealth {
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+.sessionHealth summary,
+.sessionHealth summary span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sessionHealth summary {
+  justify-content: space-between;
+  padding: 13px 21px;
+  cursor: pointer;
+  color: var(--sub);
+  gap: 10px 20px;
+}
+.sessionHealth summary:hover {
+  background: var(--shade);
+}
+.sessionHealth summary span:first-child {
+  color: var(--accent);
+  font-weight: 600;
+}
+.sessionHealth summary b {
+  color: var(--ink);
+}
+.sessionHealth[open] summary svg {
+  transform: rotate(90deg);
+}
+.healthMetrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  background: var(--shade);
+  padding: 16px 21px;
+}
+.healthMetrics b {
+  display: block;
+  margin-top: 3px;
+  font-size: 14px;
+}
+.sessionHealth p {
+  padding: 10px 21px;
+  font-size: 12px;
+}
+.comparisonRows {
+  display: grid;
+  gap: 14px;
+  margin-top: 20px;
+  font-size: 13px;
+}
+.comparisonRows > div {
+  display: grid;
+  grid-template-columns: 100px 1fr minmax(140px, auto);
+  gap: 12px;
+  align-items: center;
+}
+.comparisonRows b {
+  text-align: right;
+}
+.comparisonRows .track {
+  height: 9px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--muted);
+}
+.comparisonRows .track div {
+  height: 100%;
+  background: #6b8fe4;
+  border-radius: 8px;
+}
+.comparisonRows > div + div .track div {
+  background: var(--accent);
+}
+.stateTable {
+  margin: 18px -20px -20px;
+}
+.stateTable table {
+  min-width: 430px;
+}
+.stateTable tr {
+  cursor: default;
+}
+@media (max-width: 760px) {
+  .healthMetrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sessionHealth summary {
+    padding: 12px 14px;
+  }
+  .comparisonRows > div {
+    grid-template-columns: auto auto;
+    gap: 6px;
+    font-size: 12px;
+  }
+  .comparisonRows .track {
+    grid-row: 2;
+    grid-column: 1/-1;
+  }
+  .stateTable {
+    margin: 14px -12px -12px;
+  }
+}

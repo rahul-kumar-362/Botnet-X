@@ -11,23 +11,32 @@ Usage:
 import argparse
 import json
 import os
+import queue
+import signal
+import threading
 import time
 import uuid
-from collections import defaultdict
+from collections import OrderedDict
 from pathlib import Path
 from socket import inet_ntoa
+from typing import NamedTuple
 
 import dpkt
 import httpx
 import numpy as np
 
 from core.attribution import InterfaceContext, interface_info
+from core.pipeline import Pipeline
 
 API = "http://127.0.0.1:8765/api/flows/"
 diagnostic_writer = None
 diagnostic_count = 0
 DIAGNOSTIC_LIMIT = 2000
 interface_context = None
+pipeline = None
+# Shared budget across all active flows, as well as per-flow limits.
+MAX_BUFFERED_PACKETS = 131072
+buffered = 0
 
 
 def _empty_flow():
@@ -55,34 +64,74 @@ def _empty_flow():
     )
 
 
-flows = defaultdict(_empty_flow)
+flows = OrderedDict()
 
 
-def on_packet(ts, raw):
+class Header(NamedTuple):
+    ts: float
+    src: str
+    dst: str
+    sport: int
+    dport: int
+    tcp: bool
+    flags: int
+    window: int
+    length: int
+
+
+def decode(ts, raw):
+    # No payload bytes or Scapy objects are retained in the queue.
     try:
         ip = dpkt.ethernet.Ethernet(raw).data
         if not isinstance(ip, dpkt.ip.IP):
-            return
+            return None
         seg = ip.data
         if not isinstance(seg, (dpkt.tcp.TCP, dpkt.udp.UDP)):
-            return
-        src, dst = inet_ntoa(ip.src), inet_ntoa(ip.dst)
-    except (dpkt.UnpackError, ValueError):
-        return
-    tcp = isinstance(seg, dpkt.tcp.TCP)
-    dport = seg.dport
-    flags = int(seg.flags) if tcp else 0
+            return None
+        tcp = isinstance(seg, dpkt.tcp.TCP)
+        return Header(
+            float(ts),
+            inet_ntoa(ip.src),
+            inet_ntoa(ip.dst),
+            seg.sport,
+            seg.dport,
+            tcp,
+            int(seg.flags) if tcp else 0,
+            int(seg.win) if tcp else -1,
+            len(seg.data),
+        )
+    except (dpkt.UnpackError, ValueError, IndexError):
+        return None
+
+
+def on_packet(ts, raw):
+    header = decode(ts, raw)
+    if header is not None:
+        process(header)
+
+
+def close_flow(key, end):
+    global buffered
+    f = flows.pop(key)
+    buffered -= len(f["t"])
+    emit(f, end)
+
+
+def process(header):
+    global buffered
+    ts, src, dst, sport, dport, tcp, flags, window, plen = header
+    if not flows:
+        buffered = 0
     syn_start = (
         tcp
         and bool(flags & dpkt.tcp.TH_SYN)
         and not bool(flags & (dpkt.tcp.TH_ACK | dpkt.tcp.TH_RST | dpkt.tcp.TH_FIN))
     )
-    k = (tuple(sorted([(src, seg.sport), (dst, dport)])), "TCP" if tcp else "UDP")
-    ts = float(ts)
+    k = (tuple(sorted([(src, sport), (dst, dport)])), "TCP" if tcp else "UDP")
     if k in flows:
         old = flows[k]
         if ts - old["t"][-1] > 5:
-            emit(flows.pop(k), "idle")
+            close_flow(k, "idle")
         elif (
             ts - old["t"][0] >= 60
             or len(old["t"]) >= 4096
@@ -95,35 +144,44 @@ def on_packet(ts, raw):
                 )
             )
         ):
-            emit(flows.pop(k), "partial")
-    if len(flows) >= 8192 and k not in flows:
-        emit(flows.pop(next(iter(flows))), "partial")
+            close_flow(k, "partial")
+    while flows and (
+        buffered >= MAX_BUFFERED_PACKETS or (len(flows) >= 8192 and k not in flows)
+    ):
+        if pipeline:
+            pipeline.early_flushes += 1
+        close_flow(next(iter(flows)), "partial")
+    if k not in flows:
+        flows[k] = _empty_flow()
+    flows.move_to_end(k)
     f = flows[k]
     f["proto"] = k[1]
     if f["src"] is None:
         # A first-observed SYN-ACK identifies the probable server, but the
         # initial SYN was not captured. Midstream slices remain partial.
         if tcp and flags & dpkt.tcp.TH_SYN and flags & dpkt.tcp.TH_ACK:
-            f["src"], f["dst"], f["sport"], f["dport"] = dst, src, dport, seg.sport
+            f["src"], f["dst"], f["sport"], f["dport"] = dst, src, dport, sport
         else:
-            f["src"], f["dst"], f["sport"], f["dport"] = src, dst, seg.sport, dport
+            f["src"], f["dst"], f["sport"], f["dport"] = src, dst, sport, dport
         f["initial_syn"] = bool(syn_start)
+        if tcp:
+            f["first_flags"] = flags & 0x3F
     if interface_context is not None:
         interface_context.observe(f)
+    buffered += 1
     f["t"].append(ts)
-    plen = len(seg.data)
 
-    forward = (src, seg.sport) == (f["src"], f["sport"])
+    forward = (src, sport) == (f["src"], f["sport"])
     if forward:
         f["ft"].append(ts)
         f["f_lens"].append(plen)
         if tcp and f["win_fwd"] == -1:
-            f["win_fwd"] = int(seg.win)
+            f["win_fwd"] = window
     else:
         f["bt"].append(ts)
         f["b_lens"].append(plen)
         if tcp and f["win_bwd"] == -1:
-            f["win_bwd"] = int(seg.win)
+            f["win_bwd"] = window
 
     if tcp:
         if not forward:
@@ -217,6 +275,7 @@ def summarize(f, end="partial"):
         features=feats,
         proto=f["proto"],
         collector="scapy",
+        **({"first_flags": f["first_flags"]} if "first_flags" in f else {}),
         capture_state=state,
         ts=float(t.max()),
     )
@@ -224,12 +283,20 @@ def summarize(f, end="partial"):
 
 def send(row):
     row["uid"] = uuid.uuid4().hex
-    for attempt in range(5):
+    attempts = 3 if mode == "live" else 5
+    for attempt in range(attempts):
         try:
             response = client.post(API + mode, json=row)
         except httpx.TransportError:
-            if attempt == 4:
+            if attempt == attempts - 1:
                 raise
+            time.sleep(2**attempt)
+            continue
+        if (
+            mode == "live"
+            and response.status_code in (429, 502, 503, 504)
+            and attempt < attempts - 1
+        ):
             time.sleep(2**attempt)
             continue
         if response.status_code == 429 and mode == "replay" and attempt < 4:
@@ -244,23 +311,37 @@ def emit(f, end="partial"):
     row = summarize(f, end)
     if "identity" in f:
         row["identity"] = f["identity"]
-    send(row)
-    if diagnostic_writer is not None and diagnostic_count < DIAGNOSTIC_LIMIT:
-        # Optional local feature-only observation sample. Credentials, IP
-        # addresses, host names, wall-clock timestamps and payload are omitted.
-        diagnostic_writer.write(
-            json.dumps(
-                {
-                    "features": row["features"],
-                    "capture_state": row["capture_state"],
-                    "proto": row["proto"],
-                },
-                allow_nan=False,
+    if pipeline is None:
+        send(row)
+    else:
+        pipeline.submit(row)
+    if (
+        diagnostic_writer is not None
+        and diagnostic_count < DIAGNOSTIC_LIMIT
+        and not (pipeline and pipeline.diagnostic_error)
+    ):
+        # Local diagnostics intentionally include even rows lost to sender
+        # backpressure. Never save endpoints, app names, timestamps or payloads.
+        record = {
+            k: row[k]
+            for k in ("features", "proto", "capture_state", "first_flags")
+            if k in row
+        }
+        try:
+            diagnostic_writer.write(json.dumps(record, allow_nan=False) + "\n")
+            diagnostic_writer.flush()
+        except OSError:
+            if pipeline is None:
+                raise
+            pipeline.diagnostic_error = True
+            print(
+                "Diagnostic write failed. Monitoring continues. Check free space.",
+                flush=True,
             )
-            + "\n"
-        )
-        diagnostic_writer.flush()
-        diagnostic_count += 1
+        else:
+            diagnostic_count += 1
+            if diagnostic_count in (1, DIAGNOSTIC_LIMIT):
+                print(f"Saved {diagnostic_count} diagnostic observations.", flush=True)
 
 
 def zeek(row):
@@ -286,12 +367,96 @@ def zeek(row):
     )
 
 
-def flush(all_flows=False):
-    now = time.time()
+def flush(all_flows=False, now=None):
+    now = time.time() if now is None else now
     for k in sorted(flows, key=lambda key: flows[key]["t"][-1]):
         idle = now - flows[k]["t"][-1] > 5
         if all_flows or idle:
-            emit(flows.pop(k), "idle" if idle and not all_flows else "partial")
+            close_flow(k, "idle" if idle and not all_flows else "partial")
+
+
+def live_capture(adapter, client):
+    """One uninterrupted sniffer, one ordered flow builder, one delivery worker."""
+    from scapy.all import AsyncSniffer
+
+    global pipeline
+    ready = threading.Event()
+    stopping = threading.Event()
+
+    def heartbeat(payload):
+        response = client.post(
+            "http://127.0.0.1:8765/api/collector/health", json=payload, timeout=2
+        )
+        response.raise_for_status()
+
+    def received(packet):
+        worker.accept(decode(packet.time, packet.original or bytes(packet)))
+
+    worker = Pipeline(
+        send, heartbeat, lambda: diagnostic_count if diagnostic_writer else None
+    )
+    pipeline = worker
+    sniffer = AsyncSniffer(
+        iface=adapter, prn=received, store=False, started_callback=ready.set
+    )
+    previous = signal.signal(signal.SIGINT, lambda *_: stopping.set())
+    started = False
+    failed = True
+    try:
+        sniffer.start()
+        deadline = time.monotonic() + 15
+        while not ready.wait(0.1):
+            if not sniffer.thread.is_alive():
+                sniffer.join()
+                raise RuntimeError("Capture failed to start")
+            if time.monotonic() > deadline:
+                raise RuntimeError(
+                    "Capture startup timed out. Check the adapter and Npcap."
+                )
+        worker.begin()
+        started = True
+        print("Passively observing:", adapter, "| Ctrl+C stops collection.", flush=True)
+        last = time.monotonic()
+        while not stopping.is_set() and worker.error is None:
+            if not sniffer.thread.is_alive():
+                sniffer.join()
+                raise RuntimeError(
+                    "Capture socket closed unexpectedly. Check your adapter."
+                )
+            try:
+                header = worker.take()
+            except queue.Empty:
+                watermark = time.time()
+            else:
+                process(header)
+                # Never expire a flow by wall time while its reply is queued.
+                watermark = header.ts
+            if time.monotonic() - last >= 1:
+                flush(now=watermark)
+                last = time.monotonic()
+        failed = False
+    finally:
+        worker.phase = "draining"
+        try:
+            if ready.is_set() and sniffer.running and sniffer.thread.is_alive():
+                sniffer.stop(join=False)
+                sniffer.join(timeout=5)
+                if sniffer.thread.is_alive():
+                    raise RuntimeError("Capture thread failed to stop")
+            if started:
+                while not worker.packets.empty():
+                    process(worker.take())
+                flush(True)
+        except BaseException:
+            failed = True
+            raise
+        finally:
+            try:
+                if started:
+                    worker.finish(failed)
+            finally:
+                pipeline = None
+                signal.signal(signal.SIGINT, previous)
 
 
 if __name__ == "__main__":
@@ -323,7 +488,9 @@ if __name__ == "__main__":
         or json.loads(Path("data/access.json").read_text())["sensor"]
     )
     with httpx.Client(
-        headers={"Authorization": "Bearer " + key}, trust_env=False, timeout=10
+        headers={"Authorization": "Bearer " + key},
+        trust_env=False,
+        timeout=3 if mode == "live" else 10,
     ) as client:
         if args.zeek:
             with open(args.zeek) as file:
@@ -343,11 +510,11 @@ if __name__ == "__main__":
                         marker = float(ts)
                         for k in sorted(flows, key=lambda key: flows[key]["t"][-1]):
                             if marker - flows[k]["t"][-1] > 5:
-                                emit(flows.pop(k), "idle")
+                                close_flow(k, "idle")
                     on_packet(ts, pkt)
             flush(True)
         else:
-            from scapy.all import conf, sniff
+            from scapy.all import conf
             from scapy.interfaces import resolve_iface
 
             adapter = resolve_iface(args.iface)
@@ -376,25 +543,17 @@ if __name__ == "__main__":
                 )
 
             if args.diagnostics:
-                diagnostic_writer = args.diagnostics.open("x", encoding="utf-8")
-                print("Private feature diagnostics:", args.diagnostics, flush=True)
-            print("Passively observing:", args.iface, flush=True)
-            try:
-                while True:
-                    sniff(
-                        iface=adapter,
-                        chainCC=True,
-                        prn=lambda p: on_packet(p.time, bytes(p)),
-                        store=False,
-                        timeout=2,
-                    )
-                    flush()
-            except KeyboardInterrupt:
-                pass
-            finally:
                 try:
-                    flush(True)
-                finally:
-                    if diagnostic_writer is not None:
-                        diagnostic_writer.close()
-                        print(f"Saved {diagnostic_count} feature-only observations.")
+                    diagnostic_writer = args.diagnostics.open("x", encoding="utf-8")
+                except FileExistsError:
+                    ap.error("Diagnostic file already exists. Choose a new name.")
+                print("Private feature diagnostics:", args.diagnostics, flush=True)
+            try:
+                live_capture(adapter, client)
+            finally:
+                if diagnostic_writer is not None:
+                    diagnostic_writer.close()
+                    print(
+                        f"Saved {diagnostic_count} observations to {args.diagnostics}",
+                        flush=True,
+                    )

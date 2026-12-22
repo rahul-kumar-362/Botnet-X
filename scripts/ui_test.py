@@ -1,9 +1,10 @@
 """Run against a disposable local test instance with examples/connections.ndjson imported."""
 
+import json
 import os
 from pathlib import Path
-import json
-from playwright.sync_api import sync_playwright, expect
+
+from playwright.sync_api import expect, sync_playwright
 
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=os.getenv("BX_CHROME"))
@@ -70,8 +71,41 @@ with sync_playwright() as p:
     button("Open menu")
     button("Audit log")
     contains("Replay triage")
+    # Only the disposable test console receives these synthetic heartbeats.
+    health = dict.fromkeys(
+        (
+            "seconds packets packet_queue packet_peak packet_drops flow_queue flow_peak "
+            "flow_drops unconfirmed delivered early_flushes max_lag_ms"
+        ).split(),
+        0,
+    )
+    health.update(
+        session="a" * 32,
+        phase="running",
+        diagnostics=1,
+        diagnostic_error=False,
+        packet_drops=1,
+    )
+
+    def heartbeat(phase):
+        response = page.request.post(
+            "http://127.0.0.1:8765/api/collector/health",
+            headers={"Authorization": "Bearer " + tokens["sensor"]},
+            data=dict(health, phase=phase),
+        )
+        assert response.ok, response.status
+
+    heartbeat("running")
+    button("Replay")
+    button("Live sensor")
+    contains("Capture gaps")
+    page.locator(".sessionHealth summary").click()
+    contains("Packet queue drops")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    heartbeat("stopped")
+    expect(page.locator("body")).to_contain_text("Collection stopped.", timeout=12500)
     assert not errors, errors
     print(
-        "PASS: demo review, search, map, nine mobile views, live no-data, replay, roles and persisted audit"
+        "PASS: demo review, search, map, nine mobile views, live no-data, replay, roles, persisted audit and collector state"
     )
     browser.close()

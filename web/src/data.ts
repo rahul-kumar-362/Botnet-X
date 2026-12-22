@@ -27,7 +27,30 @@ export type Validation = {
   expected: Comparison;
   threat: Comparison;
 };
+export type CollectorHealth = {
+  phase: "running" | "stopped" | "draining" | "failed";
+  seconds: number;
+  age: number;
+  stale: boolean;
+  packets: number;
+  packet_queue: number;
+  packet_peak: number;
+  packet_drops: number;
+  flow_queue: number;
+  flow_peak: number;
+  flow_drops: number;
+  delivered: number;
+  unconfirmed: number;
+  early_flushes: number;
+  max_lag_ms: number;
+  diagnostics: number | null;
+  diagnostic_error: boolean;
+};
 export type EventRow = {
+  first_packet_assessment?: "benign" | "class" | "unfamiliar" | "ambiguous";
+  flag_input_changed?: boolean;
+  capture_gap?: boolean;
+  signals?: { periodic?: { samples: number; interval: number } };
   uid?: string;
   identity?: Sensor;
   assessment?: "benign" | "class" | "unfamiliar" | "ambiguous";
@@ -97,6 +120,7 @@ export type Report = {
   autoencoder?: { unseen_flag_rate: number; benign_flag_rate: number };
 };
 export type Snapshot = {
+  collector?: CollectorHealth | null;
   source: Source;
   anchor: number;
   last: number | null;
@@ -177,9 +201,11 @@ export const playbook = (title: string) =>
     ? "Check whether the device runs a scheduled service. Compare its destination with approved software and review other hosts contacting the same peer."
     : /outbound|transfer/i.test(title)
       ? "Confirm the transfer with the device owner and compare the destination with approved backups."
-      : /port|fan-out/i.test(title)
-        ? "Check the asset inventory for an approved discovery job. Review the destination ports and expected service activity."
-        : "Verify the source device and destination with the owner. Compare recent flows with expected activity before requesting containment.";
+      : /fan-out/i.test(title)
+        ? "Check which application made the attempts. Compare replies and resets on the same port, and look for collection gaps or connectivity problems before escalating."
+        : /port/i.test(title)
+          ? "Check the asset inventory for an approved discovery job. Review the destination ports and expected service activity."
+          : "Verify the source device and destination with the owner. Compare recent flows with expected activity before requesting containment.";
 const scenarios: [string, number, string, number, string][] = [
   [
     "Periodic connections",

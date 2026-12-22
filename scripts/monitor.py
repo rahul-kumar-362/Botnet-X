@@ -4,6 +4,7 @@ import socket
 import subprocess
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 
 import httpx
@@ -32,6 +33,11 @@ def choose_adapter(devices, routes):
         print("Choose one of the numbers above.")
 
 
+def diagnostic_path():
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    return Path("data") / f"live-baseline-{stamp}.jsonl"
+
+
 def launch():
     if sys.platform != "win32":
         raise SystemExit("Use run.py and capture.py separately outside Windows.")
@@ -51,6 +57,13 @@ def launch():
         "Optional app matching stores executable names with local TCP records and in raw exports."
     )
     apps = input("Enable Windows app matching? [y/N] ").strip().lower() in ("y", "yes")
+    print(
+        "Diagnostics save up to 2,000 flow summaries locally without IPs, apps or payloads."
+    )
+    diagnostics = input("Save a private diagnostic sample? [y/N] ").strip().lower() in (
+        "y",
+        "yes",
+    )
     print("Starting the dashboard in a separate window. Keep both windows open.")
     server = subprocess.Popen(
         [sys.executable, "run.py"], creationflags=subprocess.CREATE_NEW_CONSOLE
@@ -76,13 +89,14 @@ def launch():
     args = [sys.executable, "capture.py", "--iface", adapter]
     if apps:
         args.append("--apps")
+    if diagnostics:
+        args.extend(["--diagnostics", str(diagnostic_path())])
     collector = subprocess.Popen(args)
     try:
         return collector.wait()
     except KeyboardInterrupt:
         # The collector receives the same console event and flushes pending observations.
-        collector.wait()
-        return 0
+        return collector.wait()
 
 
 if __name__ == "__main__":

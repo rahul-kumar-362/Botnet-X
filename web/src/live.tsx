@@ -17,6 +17,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import {
+  CollectorHealth,
   EventRow,
   Review,
   Sensor,
@@ -58,7 +59,83 @@ export const appStatus = (e: EventRow, mask: boolean) => {
     matched: "Unknown",
   }[e.identity.lookup];
 };
+export const hasLoss = (h: CollectorHealth) =>
+  !!(h.packet_drops || h.flow_drops || h.unconfirmed || h.early_flushes);
+
+export function collectorStatus(h: CollectorHealth) {
+  if (h.stale) return "Heartbeat lost";
+  if (h.phase === "stopped") return "Stopped";
+  if (h.phase === "failed") return "Collector failed";
+  if (h.phase === "draining") return "Finishing";
+  return hasLoss(h) ? "Capture gaps" : "Running";
+}
+
+function SessionHealth({
+  h,
+  offline,
+}: {
+  h: CollectorHealth;
+  offline: boolean;
+}) {
+  const summary = offline ? "Last report" : collectorStatus(h);
+  const diagnostics = h.diagnostic_error
+    ? "Write failed"
+    : h.diagnostics == null
+      ? "Off"
+      : h.diagnostics.toLocaleString() + " / 2,000";
+  const entries = [
+    ["IPv4 TCP/UDP packets", h.packets],
+    ["Flows delivered", h.delivered],
+    ["Packet queue drops", h.packet_drops],
+    ["Flow queue drops", h.flow_drops],
+    ["Unconfirmed flows", h.unconfirmed],
+    ["Forced early flushes", h.early_flushes],
+    ["Packet queue · now / peak", h.packet_queue + " / " + h.packet_peak],
+    ["Flow queue · now / peak", h.flow_queue + " / " + h.flow_peak],
+    ["Peak packet wait", h.max_lag_ms + " ms"],
+  ] as const;
+  return (
+    <details className="sessionHealth">
+      <summary>
+        <span>
+          <ChevronRight size={15} /> Collector health <b>{summary}</b>
+        </span>
+        <span>
+          Queue drops{" "}
+          <b>
+            {h.packet_drops} packets · {h.flow_drops} flows
+          </b>
+        </span>
+        <span>
+          Diagnostics <b>{diagnostics}</b>
+        </span>
+      </summary>
+      <div className="healthMetrics">
+        {entries.map(([label, value]) => (
+          <div key={label}>
+            <small>{label}</small>
+            <b>{value.toLocaleString()}</b>
+          </div>
+        ))}
+      </div>
+      <p>
+        Session totals · {Math.floor(h.seconds / 60)} min {h.seconds % 60} s at
+        last report. Only losses inside Botnet-X are counted. Adapter and driver
+        losses are unknown.
+      </p>
+      {h.diagnostics != null && (
+        <p>
+          Private sample in the data folder. The collector window shows its
+          exact filename. Collection continues after 2,000 rows.
+        </p>
+      )}
+    </details>
+  );
+}
+
 export function Coverage({
+  health,
+  offline,
   events,
   hosts,
   ip,
@@ -73,6 +150,8 @@ export function Coverage({
   events: EventRow[];
   hosts: Host[];
   ip: IP;
+  health?: CollectorHealth | null;
+  offline: boolean;
   mask: boolean;
   online: boolean;
   hasModel: boolean;
@@ -158,6 +237,7 @@ export function Coverage({
           <ChevronRight />
         </button>
       </div>
+      {health && <SessionHealth h={health} offline={offline} />}
     </section>
   );
 }
@@ -538,6 +618,7 @@ export function ReviewBox({
 }
 export function ValidationLab({
   events,
+  health,
   stats,
   open,
   ip,
@@ -546,6 +627,7 @@ export function ValidationLab({
 }: {
   events: EventRow[];
   stats: Validation;
+  health?: CollectorHealth | null;
   open: (r: EventRow) => void;
   ip: IP;
   mask: boolean;
@@ -556,6 +638,30 @@ export function ValidationLab({
   const eligible = events.filter(
     (r) => r.assessment && r.model === stats.model && r.policy === stats.policy,
   );
+  const paired = eligible.filter((r) => !!r.first_packet_assessment);
+  const comparison = {
+    tcp_windows: paired.length,
+    input_changed: paired.filter((r) => r.flag_input_changed).length,
+    full_count_unfamiliar: paired.filter((r) => r.assessment === "unfamiliar")
+      .length,
+    first_packet_unfamiliar: paired.filter(
+      (r) => r.first_packet_assessment === "unfamiliar",
+    ).length,
+    category_changed: paired.filter(
+      (r) => r.assessment !== r.first_packet_assessment,
+    ).length,
+  };
+  const states = ["responded", "unanswered", "refused", "partial", "datagram"]
+    .map((state) => {
+      const subset = eligible.filter((r) => r.capture_state === state);
+      return {
+        state,
+        total: subset.length,
+        unfamiliar: subset.filter((r) => r.assessment === "unfamiliar").length,
+        alerts: subset.filter((r) => r.alert).length,
+      };
+    })
+    .filter((s) => s.total);
   const expected = eligible.filter((r) => r.assessment === "benign");
   const suggested = eligible.length - expected.length;
   const ruleAlerts = eligible.filter((r) => r.alert).length;
@@ -566,7 +672,11 @@ export function ValidationLab({
       (group === "Unreviewed" && (!r.review || r.review.label === "clear")) ||
       (group === "Reviewed" && r.review && r.review.label !== "clear") ||
       (group === "Model only" && r.assessment !== "benign" && !r.alert) ||
-      (group === "Rule alerts" && r.alert),
+      (group === "Rule alerts" && r.alert) ||
+      (group === "Changed result" &&
+        r.first_packet_assessment &&
+        r.assessment !== r.first_packet_assessment) ||
+      group === r.capture_state,
   );
   const ratio = (n: number, d: number) =>
     d
@@ -592,7 +702,12 @@ export function ValidationLab({
                 rule_alerts: ruleAlerts,
                 model_review_suggestions: suggested,
                 breakdown,
+                capture_states: states,
+                first_packet_experiment: comparison,
                 retained_reviews: stats,
+                collector_session: health ?? null,
+                collector_scope:
+                  "Last collector report. Session counters and sample counts cover different intervals. Driver losses are unknown.",
                 scope:
                   "Active model and policy, eligible live sensor observations in the selected window of the hourly sample. Reviews cover retained observations. User labels are not a representative test set.",
               })
@@ -650,6 +765,81 @@ export function ValidationLab({
       </section>
       <section className="panel pad validation">
         <div className="panelhead">
+          <h2>TCP flag comparison</h2>
+          <small>Shadow experiment</small>
+        </div>
+        {paired.length ? (
+          <>
+            <p>
+              Unfamiliar results on the same {paired.length} TCP windows. The
+              CIC-IDS-2017 comparison uses flags from the first observed packet.
+              Live detection still uses full counts.
+            </p>
+            <div className="comparisonRows">
+              {(
+                [
+                  ["Full counts", comparison.full_count_unfamiliar],
+                  ["First packet", comparison.first_packet_unfamiliar],
+                ] as const
+              ).map(([name, n]) => (
+                <div key={name}>
+                  <span>{name}</span>
+                  <div className="track">
+                    <div style={{ width: (100 * n) / paired.length + "%" }} />
+                  </div>
+                  <b>{ratio(n, paired.length)}</b>
+                </div>
+              ))}
+            </div>
+            <p>
+              Inputs changed in {comparison.input_changed} windows.{" "}
+              {comparison.category_changed} classifications changed. Fewer
+              unfamiliar results alone cannot establish accuracy.
+            </p>
+          </>
+        ) : (
+          <p>
+            Waiting for TCP observations with first-packet flags from the
+            updated collector.
+          </p>
+        )}
+        {!!states.length && (
+          <div className="scroll stateTable">
+            <table>
+              <thead>
+                <tr>
+                  <th>Observation</th>
+                  <th>Flows</th>
+                  <th>Unfamiliar</th>
+                  <th>Rule alerts</th>
+                </tr>
+              </thead>
+              <tbody>
+                {states.map((r) => (
+                  <tr key={r.state}>
+                    <td>
+                      {
+                        {
+                          responded: "TCP reply",
+                          unanswered: "TCP no reply seen",
+                          refused: "TCP reset",
+                          partial: "Partial TCP",
+                          datagram: "UDP",
+                        }[r.state]
+                      }
+                    </td>
+                    <td>{r.total}</td>
+                    <td>{r.unfamiliar}</td>
+                    <td>{r.alerts}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+      <section className="panel pad validation">
+        <div className="panelhead">
           <h2>Reviewed outcomes</h2>
           <small>All retained reviews · active model and policy</small>
         </div>
@@ -689,11 +879,21 @@ export function ValidationLab({
               setLimit(8);
             }}
           >
-            {["All", "Unreviewed", "Reviewed", "Model only", "Rule alerts"].map(
-              (s) => (
-                <option key={s}>{s}</option>
-              ),
-            )}
+            {[
+              "All",
+              "Unreviewed",
+              "Reviewed",
+              "Model only",
+              "Rule alerts",
+              "Changed result",
+              "responded",
+              "unanswered",
+              "refused",
+              "partial",
+              "datagram",
+            ].map((s) => (
+              <option key={s}>{s}</option>
+            ))}
           </select>
         </div>
         {rows.slice(0, limit).map((r) => (

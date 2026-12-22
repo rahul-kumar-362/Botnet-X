@@ -22,6 +22,7 @@ from sqlalchemy import text
 from core.detector import Detector, Flow, active_bundle, indicators
 from core.live import CAPTURE_POLICY
 from core.monitor import population_shift
+from core.pipeline import Health, HealthStore
 from core.store import Conflict, Store
 from core.validation import ReviewError
 
@@ -71,10 +72,11 @@ def create_app(db_url=None, tokens=None):
     }
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.state.store = store
+    collector = HealthStore()
     app.add_middleware(
         TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"]
     )
-    limits = {k: deque() for k in (*ROLES, "invalid")}
+    limits = {k: deque() for k in (*ROLES, "invalid", "heartbeat")}
     lock = Lock()
 
     @app.middleware("http")
@@ -116,11 +118,18 @@ def create_app(db_url=None, tokens=None):
             "invalid",
         )
         with lock:
-            window = limits[match]
+            bucket = (
+                "heartbeat"
+                if match == "sensor" and request.url.path == "/api/collector/health"
+                else match
+            )
+            window = limits[bucket]
             now = time.monotonic()
             while window and now - window[0] >= 60:
                 window.popleft()
-            if len(window) >= {"sensor": 6000, "invalid": 30}.get(match, 300):
+            if len(window) >= {"sensor": 6000, "invalid": 30, "heartbeat": 30}.get(
+                bucket, 300
+            ):
                 raise HTTPException(429, "Request limit reached. Retry in one minute.")
             window.append(now)
         if match == "invalid":
@@ -129,13 +138,22 @@ def create_app(db_url=None, tokens=None):
 
     def user(actor=Depends(role)):
         if actor == "sensor":
-            raise HTTPException(403, "Sensor keys can only submit observations")
+            raise HTTPException(
+                403, "Sensor keys can only submit observations and collector health"
+            )
         return actor
 
     @app.get("/health")
     def health():
         with store.db.connect() as c:
             c.execute(text("SELECT 1"))
+        return {"ok": True}
+
+    @app.post("/api/collector/health")
+    def report_health(report: Health, actor=Depends(role)):
+        if actor != "sensor":
+            raise HTTPException(403, "Sensor key required")
+        collector.update(report)
         return {"ok": True}
 
     @app.post("/api/flows/{source}")
@@ -160,6 +178,7 @@ def create_app(db_url=None, tokens=None):
         return dict(
             **result,
             role=actor,
+            collector=collector.snapshot() if source == "live" else None,
             shift=population_shift(result["events"]),
             reports=reports,
             model=bundle["report"] if bundle else None,

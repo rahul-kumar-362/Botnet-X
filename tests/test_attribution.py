@@ -183,7 +183,8 @@ class AttributionTests(unittest.TestCase):
             body = send.call_args.args[0]
             self.assertEqual(Flow(**body, uid="flow-test").identity.app, "example.exe")
             self.assertEqual(
-                set(json.loads(out.getvalue())), {"proto", "capture_state", "features"}
+                set(json.loads(out.getvalue())),
+                {"proto", "capture_state", "features", "first_flags"},
             )
             for value in [LOCAL, GATEWAY, "example.exe"]:
                 self.assertNotIn(value, out.getvalue())

@@ -66,3 +66,34 @@ Model lab shows a hypothetical review workload. A singleton BENIGN prediction se
 The reviewed-outcome table uses independently labelled, retained live capture observations for the active model and evidence policy. Each flow counts once. For each label group it displays the proportion that triggered a live alert and the proportion the model would have referred for review. Empty denominators show no estimate. Changing the time selector affects the queue and sample counts only. Counts are per observation, not per person, device or incident.
 
 The review queue is subject to selection bias, duplicated sessions and capture loss. This release neither retrains nor automatically adjusts detection thresholds from user reviews. For a live evaluation, collect independent labels spanning different applications, hosts, times and both expected and malicious activity in an authorized test environment. Keep later hosts and time periods separate for final evaluation. Report coverage, capture losses, false alarms per hour and missed confirmed events before considering deployment changes.
+
+## Testing unseen Bot traffic
+
+Use only a trusted cache built locally by this project's loader from the original CIC-IDS-2017 CSVs. Python pickle files can execute code. Keep the cache and models private.
+
+```sh
+python -m eval.reliability --friday
+```
+
+This experiment excludes every Friday file and all Bot examples from the reference pool. It uses the existing training routine and its internal train, calibration and test split on the remaining known classes. It compares Friday morning's Bot and BENIGN rows after removing exact 34-feature matches with the entire reference pool. A second table removes duplicate feature vectors within each test label. No candidate is saved or activated. A review suggestion includes an attack class, abstention or ambiguous prediction.
+
+In a run on the capped sample, the reference pool contained 54,335 rows. Removing 75 cross-pool matches left the following results.
+
+| Friday morning label | Rows | Suggested review | Share |
+| --- | ---: | ---: | ---: |
+| Bot | 1,966 | 45 | 2.29% |
+| BENIGN | 4,425 | 224 | 5.06% |
+
+All 45 Bot suggestions were unfamiliar. The other 1,921 Bot rows received the benign category. After within-label deduplication there were 45 suggestions among 1,953 Bot rows and 223 among 4,418 BENIGN rows. The unfamiliarity score performed poorly as a detector of this unseen family. The installed model includes Bot in its classes, so this experiment answers a different question from its known-class test. The corpus shares a network across days. Independent captures and host-disjoint tests remain necessary.
+
+## Comparing flag measurements
+
+The [KU Leuven analysis of CIC-IDS-2017](https://intrusion-detection.distrinet-research.be/WTMC2021/extended_doc.html) documents a flag-counting defect in the original extractor. The experiment substitutes the FIN, SYN, RST, PSH, ACK and URG bits from the first observed TCP packet into a copy of the 34 features. Clipping a whole-flow count to one can retain flags observed only later. All other features, the model and the window stay fixed. Segmentation, timing and capture gaps can still differ from the dataset.
+
+In Live, open **Model lab** and check **TCP flag comparison**. Only eligible TCP windows with first-packet metadata participate. Older rows and UDP have no paired result. Use **Changed result** to inspect disagreements. Live rules, the original score and its explanation still use full counts. A reduction in unfamiliarity by itself cannot measure accuracy. Export counts includes the most recent session report alongside selected sample counts and retained review totals. These have different time spans.
+
+For an optional private diagnostic file, replace the filename below with the one printed by the collector. This offline tool uses the active trusted model and writes aggregate counts to standard output. It accepts older files but leaves their paired output empty. It cannot recover missing packets, recreate temporal rules or determine truth from an unlabelled sample.
+
+```sh
+python -m eval.reliability --sample data/live-baseline.jsonl
+```
