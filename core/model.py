@@ -16,11 +16,12 @@ Mathematical guarantees & pipeline:
   4. Native TreeSHAP (XGBoost pred_contribs=True) provides per-flow feature attribution.
 """
 
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
 import joblib
 import numpy as np
 import xgboost as xgb
-from pathlib import Path
-from tempfile import TemporaryDirectory
 from sklearn.decomposition import PCA
 from sklearn.mixture import GaussianMixture
 from sklearn.model_selection import train_test_split
@@ -190,6 +191,11 @@ def ood_scores(bundle, X) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Compute (ood_pval, anom_score_0_1, pca_2d) for input flows."""
     Xf = X[bundle["features"]] if hasattr(X, "columns") else X
     Z = bundle["scaler"].transform(_log_xform(Xf))
+    return reference_scores(bundle, Z)
+
+
+def reference_scores(bundle, Z):
+    """Score standardized coordinates against the unchanged fitted reference."""
     d_s = np.log1p(bundle["nn"].kneighbors(Z)[0].mean(axis=1))
     g_s = -bundle["gmm"].score_samples(Z)
     d_mu, d_sd, g_mu, g_sd = bundle["ood_stats"]

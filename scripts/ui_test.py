@@ -143,12 +143,19 @@ with sync_playwright() as p:
         button("Open menu")
         button("Model lab")
         contains("Sample standard deviation test")
+        contains("Still unfamiliar")
+        if os.getenv("BX_UI_SHOTS"):
+            page.set_viewport_size({"width": 1366, "height": 900})
+            page.locator(".bxExplain").first.scroll_into_view_if_needed()
+            page.screenshot(path="/tmp/bx-lab.png")
+            page.set_viewport_size({"width": 390, "height": 844})
         with page.expect_download() as download:
             button("Export counts")
         body = download.value.path().read_text()
         counts = json.loads(body)
         assert counts["pattern_counts_30min"]["retry"] == 1
         assert counts["spread_experiment"]["tcp_windows"] == 6
+        assert counts["capture_states"][0]["paired"] == 6
         assert not any(
             item in body
             for item in ("192.0.", "sample.exe", "live-baseline-", "198.51.")
@@ -156,7 +163,7 @@ with sync_playwright() as p:
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     button("Open menu")
     button("Settings")
-    contains("0.4.0")
+    contains("0.5.0")
     page.locator(".pair").filter(has_text="Presentation mode").get_by_role(
         "button"
     ).click()
@@ -171,6 +178,55 @@ with sync_playwright() as p:
     button("Overview")
     page.locator(".sessionHealth summary").click()
     assert "live-baseline-" not in page.locator("body").inner_text()
+    # Synthetic metadata only. No connection to the example destination.
+    response = page.request.post(
+        "http://127.0.0.1:8765/api/flows/live",
+        headers={"Authorization": "Bearer " + tokens["sensor"]},
+        data=dict(
+            uid="synthetic-scope",
+            src="192.0.2.1",
+            dst="8.8.8.8",
+            proto="TCP",
+            ts=time.time(),
+            features=dict(features, syn_cnt=301, pkt_rate=301, fwd_pkts=301),
+            collector="scapy",
+            first_flags=2,
+            capture_state="unanswered",
+            identity=dict(
+                address="192.0.2.1",
+                gateway="192.0.2.254",
+                platform="Windows",
+                lookup="off",
+            ),
+        ),
+    )
+    assert response.ok
+    expect(page.locator("button.case").filter(has_text="High SYN rate")).to_be_visible(
+        timeout=12500
+    )
+    button("High SYN rate")
+    contains("Impact preview")
+    contains("Leave presentation mode")
+    assert "8.8.8.8" not in page.locator("dialog").inner_text()
+    expect(page.get_by_role("button", name="Propose quarantine")).to_be_disabled()
+    button("Close")
+    button("Open menu")
+    button("Settings")
+    page.locator(".pair").filter(has_text="Presentation mode").get_by_role(
+        "button"
+    ).click()
+    button("Open menu")
+    button("Overview")
+    button("High SYN rate")
+    contains("1 of 7 sampled flows")
+    button("Propose quarantine")
+    contains("Expires at")
+    if os.getenv("BX_UI_SHOTS"):
+        page.locator(".bxExplain").last.scroll_into_view_if_needed()
+        page.screenshot(path="/tmp/bx-preview.png")
+    button("Withdraw")
+    contains("Quarantine simulation · None")
+    button("Close")
     heartbeat("stopped")
     expect(page.locator("body")).to_contain_text("Collection stopped.", timeout=12500)
     assert not errors, errors

@@ -80,10 +80,23 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(self.overview()["total"], 0)
 
     def test_incident(self):
-        row = sample()
+        def scoped(i=0):
+            row = sample(i)
+            row.update(
+                collector="scapy",
+                capture_state="unanswered",
+                dst="8.8.8.8",
+                identity=dict(
+                    address=row["src"], gateway="10.0.0.1", platform="Windows", lookup="off"
+                ),
+            )
+            row["features"].update(fwd_pkts=301, syn_cnt=301, fwd_bytes=0)
+            return row
+
+        row = scoped()
         self.assertEqual(self.push(row).json()["case_id"], 1)
         self.assertTrue(self.push(row).json()["duplicate"])
-        self.push(sample(1))
+        self.push(scoped(1))
         data = self.overview()
         self.assertEqual(data["incidents"][0]["count"], 2)
         self.assertEqual(self.overview("replay")["incidents"], [])

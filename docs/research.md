@@ -142,3 +142,33 @@ Reproduction used nine small text logs from [this pinned third-party mirror](htt
 | 8 | 4877ca8f0f | 8,222 / 8,222 | 8,206 / 0 | 0 / 2,181 | 0 |
 
 The table omits other attack types, reported separately in the CLI. Capture 8 contributes 8,206 repeated triggers for just two source/destination/service groups. Capture 34 has 41 benign retry triggers for one group. Capture 42 had no C2 match. Scheduled requests, legitimate retries, capture loss, long-lived connections and unsupported protocols limit applicability. These checks remain review-only. A separate test with independently labeled endpoint captures, varied applications and a frozen configuration is still needed.
+
+## Version 0.5 experiments
+
+### Paired TCP analysis
+
+Run diagnostics.cmd or use the offline sample command above. Format 2 keeps the existing counts and adds paired_tcp.by_state for responded, unanswered, refused and partial TCP windows when first flags are available. UDP and legacy rows remain in the full counts. A missing paired result means the flags were unavailable. For each group compare full_counts, first_packet and first_plus_sample_sd. The transitions count which windows remained unfamiliar, left the unfamiliar group or entered it. Offsetting changes can hide behind identical totals.
+
+The sensitivity section separates the out-of-distribution cutoff from an empty prediction set. On standardized log features, find the closest individual member of the fitted neighbour reference. Count the largest absolute coordinate gap per outside row, with ties recorded separately. Independently replace one feature group at a time with that same neighbour's coordinates and rerun the existing five-neighbour and mixture-density score. Record both directions of threshold crossing. Groups cover flags, initial windows, time and rates, packet counts, destination port and payload statistics. Counts overlap. No addresses, original rows, reference rows or applications are exported. This is an offline stress test. Hybrid rows need not describe feasible packets. A change is evidence of sensitivity only. It cannot verify the capture, identify malware or establish accuracy. Full-count evidence, model artifacts and alert thresholds stay unchanged.
+
+### Repeated connections
+
+The review screen now distinguishes a subsequent TCP reply from a later observed exchange with payload both ways. At least five retry groups with all inter-group intervals within 15% of the median receive a regularity annotation. A second review pattern allows five gaps close to one median period and two gaps close to two periods, all within 10% of one period of their target, with seven comparable payload sizes. Remaining duration and interval limits are unchanged.
+
+Rerunning the nine pinned IoT-23 logs above added no double-period matches. Regular retry annotations occurred on 8,190 C2-labeled triggering rows in capture 8 and **17 benign triggering rows** in capture 34. Repeated observations share endpoints and overlapping histories. The original screen still missed capture 42. These checks are for review only.
+
+### Cross-file Mirai holdout
+
+The [CICIoT2023 dataset description](https://www.unb.ca/cic/datasets/iotdataset-2023.html) lists Mirai as an attack category. This small experiment uses two public third-party CSV extracts with compatible headers. Their sampling and upstream capture independence are unverified.
+
+- [Extract A](https://github.com/Lonixndu/ZTS-for-IoT/blob/3cedbba397c6a7be8827296dfb1977bfd2ff6d7a/ai-engine/results/offline_demo/balanced/sample.csv), 200 rows, SHA-256 prefix 7aa53b00b286
+- [Extract B](https://github.com/BigJonP/IOT-ensemble-trainer/blob/cb7e613e0af5c0b1410bba3dcf47e6adbd77b9cd/samples/data_samples/test_small.csv), 532 rows, SHA-256 prefix 9c615d5a727b
+
+Run `python -m eval.family path/to/sample.csv path/to/test_small.csv`. Each direction fits an independent, fixed random forest on ten numeric features, excluding every Mirai label. The test retains only benign and three named Mirai variants and removes exact training feature matches. The script reports both raw and per-label deduplicated counts. No training overlaps were found in these test rows.
+
+| Fit → test | Training rows | Benign flagged | Mirai greeth flagged | Mirai greip flagged | Mirai udpplain flagged |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A → B | 195 | 0/14 | 16/16 | 4/4 | 1/13 |
+| B → A | 493 | 29/100 | 2/2 | 1/1 | 0/2 |
+
+The udpplain misses, tiny samples and variable false alarms preclude deployment. This screen has its own feature schema. It measures neither the deployed XGBoost model nor the live rules. A stronger evaluation needs independent captures with verified labels, held-out devices and collection periods, and sufficient benign support. Nothing is downloaded, activated or persisted by this experiment.

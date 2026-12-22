@@ -61,13 +61,27 @@ type Pattern = {
       kind: "periodic";
       interval: number;
       regular: number;
+      double_gaps?: number;
+      spaced?: boolean;
       similar: number;
       typical_bytes: number;
       gaps: number[];
     }
-  | { kind: "retry"; unanswered: number; bursts: number; later_reply: boolean }
+  | {
+      kind: "retry";
+      unanswered: number;
+      bursts: number;
+      later_reply: boolean;
+      reply_at?: number;
+      data_at?: number;
+      regular_bursts?: boolean;
+      burst_interval?: number;
+    }
 );
 export type Rhythms = {
+  later_data?: number;
+  regular_retries?: number;
+  spaced?: number;
   eligible: number;
   failed: number;
   evictions: number;
@@ -151,6 +165,7 @@ export type Report = {
   autoencoder?: { unseen_flag_rate: number; benign_flag_rate: number };
 };
 export type Snapshot = {
+  server_version?: string;
   rhythms?: Rhythms | null;
   collector?: CollectorHealth | null;
   source: Source;
@@ -174,7 +189,23 @@ export type Snapshot = {
   watch: number;
   ollama: boolean;
 };
-export type Timeline = { events: EventRow[]; history: Log[] };
+export type Timeline = {
+  events: EventRow[];
+  history: Log[];
+  preview?: {
+    version: number;
+    reason?: string;
+    scope?: { src: string; dst: string; port: number };
+    changed?: boolean;
+    scanned: number;
+    matching: number;
+    unflagged: number;
+    apps: number;
+    unknown: number;
+    bytes: number;
+    expires?: number | null;
+  };
+};
 export const severity = (n: number) =>
   n >= 90 ? "Critical" : n >= 70 ? "High" : n >= 40 ? "Medium" : "Low";
 export const levels = ["Critical", "High", "Medium", "Low"];

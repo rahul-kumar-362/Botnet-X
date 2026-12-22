@@ -87,7 +87,7 @@ def evaluate(path, max_rows=100000):
         raise ValueError("Empty file")
     tracker = RhythmTracker()
     counts = {
-        k: Counter(rows=0, eligible=0, retry=0, periodic=0)
+        k: Counter(rows=0, eligible=0, retry=0, periodic=0, spaced=0, regular_retry=0)
         for k in ("benign", "c2", "other")
     }
     matched = {name: set() for name in counts}
@@ -100,6 +100,8 @@ def evaluate(path, max_rows=100000):
         evidence = tracker.attempt(*args)
         if evidence:
             matched[truth].add(args[0])
+            counts[truth]["regular_retry"] += int(evidence.get("regular_bursts", False))
+            counts[truth]["spaced"] += int(evidence.get("spaced", False))
             counts[truth]["retry" if "bursts" in evidence else "periodic"] += 1
     for name, groups in matched.items():
         counts[name]["matched_peer_services"] = len(groups)

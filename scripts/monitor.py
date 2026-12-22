@@ -1,5 +1,6 @@
 """Interactive launcher for the installed Windows console and its local collector."""
 
+import os
 import socket
 import subprocess
 import sys
@@ -10,6 +11,7 @@ from pathlib import Path
 import httpx
 
 from core.attribution import interface_info
+from core.launcher import VERSION, sensor_key, server_status
 
 
 def choose_adapter(devices, routes):
@@ -44,12 +46,22 @@ def launch():
     if not Path("web/dist/index.html").is_file():
         raise SystemExit("Run start.cmd once to build the console first.")
     with socket.socket() as check:
-        if check.connect_ex(("127.0.0.1", 8765)) == 0:
+        reuse = check.connect_ex(("127.0.0.1", 8765)) == 0
+    if reuse:
+        with httpx.Client(trust_env=False, timeout=2) as check:
+            status = server_status(check, sensor_key())
+        if status == "busy":
             raise SystemExit(
-                "Port 8765 is busy. If Botnet-X already shows Running, keep that session open. "
-                "If it shows No signal, check the existing collector and server windows before restarting. "
-                "This launcher has not stopped any processes."
+                "Botnet-X already reports a running or draining collector. Leave it open. If stale, check both windows before restarting."
             )
+        if status != "idle":
+            raise SystemExit(
+                "Port 8765 is busy. This installation could not verify that server. Check for an older console. No key was sent or process stopped."
+            )
+        if input(
+            "Verified Botnet-X console is open. Restart just the collector? [y/N] "
+        ).strip().lower() not in ("y", "yes"):
+            return 0
     from scapy.all import conf
 
     adapter = choose_adapter(conf.ifaces.values(), conf.route.routes)
@@ -66,29 +78,38 @@ def launch():
         "y",
         "yes",
     )
-    print("Botnet-X 0.4 | Starting a separate dashboard. Keep both windows open.")
+    print(f"Botnet-X {VERSION} | Keep the dashboard and collector windows open.")
     if diagnostics:
         print(
             "To compare this sample while monitoring, double-click diagnostics.cmd in the project folder."
         )
-    server = subprocess.Popen(
-        [sys.executable, "run.py"], creationflags=subprocess.CREATE_NEW_CONSOLE
-    )
+    server = None
+    if not reuse:
+        server = subprocess.Popen(
+            [sys.executable, "run.py"], creationflags=subprocess.CREATE_NEW_CONSOLE
+        )
     with httpx.Client(trust_env=False, timeout=1) as client:
-        for _ in range(120):
-            if server.poll() is not None:
-                raise SystemExit(
-                    "Console startup failed. Run run.py directly to inspect the error."
-                )
-            try:
-                response = client.get("http://127.0.0.1:8765/health")
-                if response.is_success and response.json() == {"ok": True}:
+        for _ in range(1 if reuse else 120):
+            if server and server.poll() is not None:
+                raise SystemExit("Console startup failed. Check the server window.")
+            if Path("data/access.json").is_file():
+                try:
+                    local_key = sensor_key()
+                except SystemExit:
+                    if reuse or server is None:
+                        raise
+                    time.sleep(0.5)
+                    continue
+                status = server_status(client, local_key)
+                if status == "idle":
                     break
-            except (httpx.HTTPError, ValueError):
-                pass
+                if status == "busy":
+                    raise SystemExit(
+                        "Another collector is active. No new capture started."
+                    )
             time.sleep(0.5)
         else:
-            raise SystemExit("Console did not become ready. Check the server window.")
+            raise SystemExit("Could not verify the console. Check the server window.")
     print(
         "Ctrl+C here stops collection. Then Ctrl+C in the server window stops the console."
     )
@@ -97,7 +118,7 @@ def launch():
         args.append("--apps")
     if diagnostics:
         args.extend(["--diagnostics", str(diagnostic_path())])
-    collector = subprocess.Popen(args)
+    collector = subprocess.Popen(args, env=dict(os.environ, BX_SENSOR_KEY=local_key))
     try:
         return collector.wait()
     except KeyboardInterrupt:

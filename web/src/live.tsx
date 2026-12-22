@@ -485,6 +485,9 @@ export function Apps({
   const tcp = events.filter(
     (e) => e.identity && e.proto === "TCP" && e.identity.lookup !== "other",
   );
+  const otherTcp = events.filter(
+    (e) => e.proto === "TCP" && e.identity?.lookup === "other",
+  ).length;
   const matched = tcp.filter((e) => e.identity?.app);
   const counts = new Map<string, number>();
   for (const e of matched) {
@@ -506,8 +509,9 @@ export function Apps({
         <>
           {!tcp.length ? (
             <p>
-              Waiting for TCP traffic from the monitored computer. UDP flows
-              have no app match.
+              {otherTcp
+                ? `${otherTcp} TCP windows in this sample do not match the sensor address. Check the adapter and current Windows IP. These windows cannot be assigned to local apps.`
+                : "Waiting for local TCP traffic. UDP flows have no app match."}
             </p>
           ) : tcp[0].identity?.lookup === "off" ? (
             <p>
@@ -651,6 +655,11 @@ export function PatternReview({
         <div>
           <b>{patterns.count - patterns.periodic}</b> Repeated failures
         </div>
+        {patterns.later_data !== undefined && (
+          <div>
+            <b>{patterns.later_data}</b> With later two-way data
+          </div>
+        )}
       </div>
       <p>
         Looks for recurring outbound TCP connections to one address and port. A
@@ -677,6 +686,7 @@ export function PatternReview({
           {r.kind === "periodic" ? (
             <>
               <p>
+                {r.spaced && "Two gaps were about twice the usual interval. "}
                 {r.regular} of 7 gaps within 20% of the {r.interval} s median.{" "}
                 {r.similar} of 8 payload totals within 40% of{" "}
                 {bytes(r.typical_bytes)}.
@@ -693,11 +703,19 @@ export function PatternReview({
                 {r.bursts} groups of attempts separated by at least 20 s.{" "}
                 {r.unanswered} without a visible reply,{" "}
                 {r.samples - r.unanswered} reset.{" "}
-                {r.later_reply
-                  ? "A later reply was seen."
-                  : "No later reply recorded for this group."}
+                {r.data_at
+                  ? "Later two-way data observed at " + date(r.data_at) + "."
+                  : r.later_reply
+                    ? "A later TCP handshake reply was seen. No later two-way payload was recorded."
+                    : "No later reply recorded for this group."}
               </p>
               <p>
+                {r.regular_bursts && (
+                  <>
+                    The retry groups recurred about every {r.burst_interval}{" "}
+                    seconds. Scheduled retries can do this too.{" "}
+                  </>
+                )}
                 Check network reliability and app retries. Missing packets can
                 look like a failure.
               </p>
@@ -801,8 +819,24 @@ export function ValidationLab({
   const states = ["responded", "unanswered", "refused", "partial", "datagram"]
     .map((state) => {
       const subset = eligible.filter((r) => r.capture_state === state);
+      const pairs = subset.filter((r) => !!r.first_packet_assessment);
       return {
         state,
+        paired: pairs.length,
+        paired_full: pairs.filter((r) => r.assessment === "unfamiliar").length,
+        paired_first: pairs.filter(
+          (r) => r.first_packet_assessment === "unfamiliar",
+        ).length,
+        still_unfamiliar: pairs.filter(
+          (r) =>
+            r.assessment === "unfamiliar" &&
+            r.first_packet_assessment === "unfamiliar",
+        ).length,
+        became_unfamiliar: pairs.filter(
+          (r) =>
+            r.assessment !== "unfamiliar" &&
+            r.first_packet_assessment === "unfamiliar",
+        ).length,
         total: subset.length,
         unfamiliar: subset.filter((r) => r.assessment === "unfamiliar").length,
         alerts: subset.filter((r) => r.alert).length,
@@ -856,6 +890,9 @@ export function ValidationLab({
                 pattern_counts_30min: patterns
                   ? {
                       periodic: patterns.periodic,
+                      later_data: patterns.later_data,
+                      regular_retries: patterns.regular_retries,
+                      spaced: patterns.spaced,
                       retry: patterns.count - patterns.periodic,
                       gap: patterns.gap,
                       evictions: patterns.evictions,
@@ -994,6 +1031,26 @@ export function ValidationLab({
             </p>
           </details>
         )}
+        {!!paired.length && (
+          <div className="bxExplain">
+            <strong>What changed on the same connections?</strong>
+            <p>
+              Full → First flags compares unfamiliar counts only on paired TCP
+              windows. “Still unfamiliar” counts the ones outside the model’s
+              coverage in both tests. Use diagnostics.cmd for a breakdown of
+              which measurements differ.
+            </p>
+            {states
+              .filter((s) => s.state === "responded" && s.paired > 0)
+              .map((s) => (
+                <p key={s.state}>
+                  <b>TCP replies</b> · {s.paired_full - s.still_unfamiliar} left
+                  the unfamiliar group. {s.became_unfamiliar} entered it. A
+                  reply alone cannot establish safety.
+                </p>
+              ))}
+          </div>
+        )}
         {!!states.length && (
           <div className="scroll stateTable">
             <table>
@@ -1021,6 +1078,16 @@ export function ValidationLab({
                     </td>
                     <td>{r.total}</td>
                     <td>{r.unfamiliar}</td>
+                    <td>
+                      {r.paired
+                        ? r.paired_full +
+                          " → " +
+                          r.paired_first +
+                          " of " +
+                          r.paired
+                        : "—"}
+                    </td>
+                    <td>{r.paired ? r.still_unfamiliar : "—"}</td>
                     <td>{r.alerts}</td>
                   </tr>
                 ))}

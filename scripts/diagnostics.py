@@ -1,7 +1,10 @@
 """Inspect local monitor samples and save aggregate counts without stopping capture."""
 
 import json
+import os
 import re
+import subprocess
+import sys
 from datetime import datetime
 from pathlib import Path
 
@@ -29,6 +32,9 @@ def summarize(path, bundle):
     rows = read_sample(path)
     if not any(row.first_flags is not None for row in rows):
         print("No first TCP flags recorded. The paired test is unavailable.")
+    print(
+        f"Checking {len(rows):,} windows locally. Monitoring can stay open.", flush=True
+    )
     result = diagnostics(bundle, rows)
     result["generated_at"] = datetime.now().astimezone().isoformat()
     result["sample_started_local"] = path.stem.removeprefix("live-baseline-")
@@ -41,19 +47,27 @@ def summarize(path, bundle):
     print(
         f"{len(rows)} rows read. {result['raw']['unfamiliar']} unfamiliar. No accuracy estimate."
     )
+    if result["paired_tcp"]:
+        print(
+            "Unfamiliar TCP windows using full counts / first flags / first flags + sample SD"
+        )
+        for name, g in result["paired_tcp"]["by_state"].items():
+            print(
+                f"  {name:12s} {g['full_counts']['unfamiliar']} / {g['first_packet']['unfamiliar']} / {g['first_plus_sample_sd']['unfamiliar']} of {g['full_counts']['rows']}"
+            )
     print(f"Aggregate report saved to {out.resolve()}")
     print("Keep raw samples, access.json and database files private.")
     return out
 
 
 def main(folder=Path("data")):
-    paths = candidates(folder)[:10]
+    paths = candidates(folder)
     if not paths:
         raise ValueError(
             "No timestamped monitor samples in data. Select Y for diagnostics next time you start monitor.cmd. Leave any current capture running."
         )
     print(
-        "Newest ten timestamped monitor samples. Check the name under Overview > Collector health."
+        "Timestamped monitor samples, newest first. Check the name under Overview > Collector health."
     )
     for n, p in enumerate(paths, 1):
         info = p.stat()
@@ -68,7 +82,14 @@ def main(folder=Path("data")):
     bundle = active_bundle()
     if bundle is None:
         raise ValueError("An active trusted CIC model is required for comparison.")
-    summarize(paths[int(answer) - 1], bundle)
+    out = summarize(paths[int(answer) - 1], bundle)
+    if sys.platform == "win32":
+        explorer = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "explorer.exe"
+        if explorer.is_absolute() and explorer.is_file():
+            try:
+                subprocess.Popen([str(explorer), "/select,", str(out.resolve())])
+            except OSError:
+                print("Open the data folder and select the report shown above.")
 
 
 if __name__ == "__main__":

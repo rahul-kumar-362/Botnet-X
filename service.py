@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 
 from core.detector import Detector, Flow, active_bundle, indicators
+from core.launcher import VERSION, status_proof
 from core.live import CAPTURE_POLICY
 from core.monitor import population_shift
 from core.pipeline import Health, HealthStore
@@ -152,6 +153,15 @@ def create_app(db_url=None, tokens=None):
             c.execute(text("SELECT 1"))
         return {"ok": True}
 
+    @app.get("/launcher/{nonce}")
+    def launcher(nonce: str):
+        if len(nonce) != 48 or any(ch not in "0123456789abcdef" for ch in nonce):
+            raise HTTPException(400, "Invalid launcher request")
+        report = collector.snapshot()
+        # A stale heartbeat can also mean a running collector is delayed.
+        busy = bool(report and report["phase"] in ("running", "draining"))
+        return dict(busy=busy, proof=status_proof(tokens["sensor"], nonce, busy))
+
     @app.post("/api/collector/health")
     def report_health(report: Health, actor=Depends(role)):
         if actor != "sensor":
@@ -194,6 +204,7 @@ def create_app(db_url=None, tokens=None):
         ]
         return dict(
             **result,
+            server_version=VERSION,
             rhythms=patterns,
             role=actor,
             collector=collector.snapshot() if source == "live" else None,

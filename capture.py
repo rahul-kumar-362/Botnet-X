@@ -524,6 +524,9 @@ if __name__ == "__main__":
             from scapy.all import conf
             from scapy.interfaces import resolve_iface
 
+            from core.launcher import claim_capture
+
+            capture_lock = claim_capture()
             adapter = resolve_iface(args.iface)
             info = interface_info(adapter, conf.route.routes)
             if info:

@@ -24,13 +24,26 @@ def pattern(points):
     regular = sum(abs(g - period) <= 0.20 * period for g in gaps)
     typical = median(sizes)
     similar = sum(abs(s - typical) <= 0.40 * typical for s in sizes)
-    if regular < 6 or similar < 6:
+    # A second, stricter screen for five consecutive-period gaps plus two
+    # double-period gaps. Both are timing observations, never proof of a callback.
+    doubles = sum(abs(g - 2 * period) <= 0.20 * period for g in gaps)
+    spaced = (
+        regular == 5
+        and doubles == 2
+        and similar >= 7
+        and all(
+            min(abs(g - period), abs(g - 2 * period)) <= 0.10 * period for g in gaps
+        )
+    )
+    if (regular < 6 or similar < 6) and not spaced:
         return None
     return dict(
         samples=SAMPLES,
         interval=round(period, 1),
         span=round(span, 1),
         regular=regular,
+        double_gaps=doubles,
+        spaced=spaced,
         similar=similar,
         typical_bytes=round(typical),
         gaps=[round(g, 1) for g in gaps],
@@ -108,6 +121,9 @@ class RhythmTracker:
             prior = self.episodes.get(key)
             if prior and start > prior["last"]:
                 prior["later_reply"] = True
+                prior["reply_at"] = min(start, prior.get("reply_at", start))
+                if min(sent, received) > 0:
+                    prior["data_at"] = min(start, prior.get("data_at", start))
             elif prior and prior["first"] <= start <= prior["last"]:
                 # A late reply inside a recorded run invalidates that evidence.
                 self.episodes.pop(key)
@@ -125,7 +141,17 @@ class RhythmTracker:
         span = run[-1][0] - run[0][0]
         if bursts < 3 or span < 60:
             return None
+        starts = [run[0][0]] + [
+            run[i + 1][0] for i, gap in enumerate(gaps) if gap >= 20
+        ]
+        intervals = [b - a for a, b in zip(starts, starts[1:])]
+        period = median(intervals)
+        regular_bursts = len(intervals) >= 4 and all(
+            abs(g - period) <= 0.15 * period for g in intervals
+        )
         evidence = dict(
+            regular_bursts=regular_bursts,
+            burst_interval=round(period, 1),
             first=run[0][0],
             last=run[-1][0],
             samples=len(run),
@@ -178,6 +204,9 @@ class RhythmTracker:
             evictions=self.evictions,
             gap=self.gap,
             count=len(rows),
+            regular_retries=sum(bool(r.get("regular_bursts")) for r in rows),
+            later_data=sum("data_at" in r for r in rows),
+            spaced=sum(bool(r.get("spaced")) for r in rows),
             periodic=sum(r["kind"] == "periodic" for r in rows),
             rows=rows[:25],
         )

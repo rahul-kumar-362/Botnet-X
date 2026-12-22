@@ -6,7 +6,9 @@ import os
 import socket
 import struct
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -23,6 +25,7 @@ from core.attribution import (
     socket_owners,
 )
 from core.detector import Flow
+from core.launcher import claim_capture
 from scripts.monitor import choose_adapter
 
 LOCAL, GATEWAY, PEER = "192.0.2.1", "192.0.2.254", "198.51.100.1"
@@ -35,6 +38,18 @@ def local_flow(**changes):
 
 
 class AttributionTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "win32", "Windows collector file lock")
+    def test_single_windows_collector(self):
+        with (
+            tempfile.TemporaryDirectory() as root,
+            patch("core.launcher.Path", return_value=Path(root) / "collector.lock"),
+        ):
+            with claim_capture():
+                with self.assertRaises(SystemExit):
+                    claim_capture()
+            with claim_capture():
+                pass
+
     def test_adapter_scope_and_route_preference(self):
         device = SimpleNamespace(network_name="AdapterA", ips={4: [LOCAL]}, ip=LOCAL)
         routes = [

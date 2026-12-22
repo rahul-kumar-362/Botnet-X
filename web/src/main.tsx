@@ -448,6 +448,7 @@ function App() {
         const next = await api<Snapshot>("overview/" + source, key);
         if (actionId !== interaction.current) return;
         setData(next);
+        setTimeline({ events: [], history: [] });
         const c = next.incidents.find((i) => i.id === selected.id);
         if (c) setSelected(c);
         else setModal("");
@@ -713,6 +714,17 @@ function App() {
       ].slice(0, 12)
     : [];
   const current = flow ?? selected?.latest;
+  const preview = timeline.preview;
+  const previewReady =
+    source !== "live" ||
+    Boolean(
+      preview?.scope &&
+      preview.version === selected?.version &&
+      !preview.changed &&
+      !mask,
+    );
+  const sampleIds = new Set(events.map((r) => r.case_id));
+  const outsideSample = active.filter((c) => !sampleIds.has(c.id)).length;
   function evidence(r: EventRow) {
     return (
       <>
@@ -1102,6 +1114,12 @@ function App() {
               <ChevronRight size={18} />
             </button>
           )}
+          {source !== "demo" && data.server_version !== "0.5.0" && (
+            <div className="warning">
+              This dashboard and its server are different versions. Check the
+              installation before reviewing responses.
+            </div>
+          )}
           {data.total > 1000 && (
             <div className="warning">
               Traffic and topology use the latest 1,000 of {data.total} hourly
@@ -1132,8 +1150,20 @@ function App() {
               </div>
               {source === "live" && (
                 <p className="metricHint">
-                  IP endpoints include both sides of each flow. Packet bytes
-                  count transport payload.{" "}
+                  {outsideSample > 0 && (
+                    <>
+                      <b>
+                        {outsideSample} open{" "}
+                        {outsideSample === 1
+                          ? "incident has"
+                          : "incidents have"}{" "}
+                        no events in this sample.
+                      </b>{" "}
+                      The incident list includes earlier activity.{" "}
+                    </>
+                  )}
+                  IP endpoints include both sides of each flow. Bytes count
+                  transport payload.{" "}
                   {events.length > 0 &&
                     !events.some((r) => r.alert) &&
                     "No flows in this sample triggered a rule. Unseen activity is still possible."}
@@ -1638,7 +1668,7 @@ function App() {
             <section className="panel pad">
               <h2>Workspace settings</h2>
               <div className="pair">
-                Console version<b>0.4.0 · Local preview</b>
+                Console version<b>0.5.0 · Local preview</b>
               </div>
               <div className="pair">
                 Dark appearance
@@ -2053,11 +2083,73 @@ function App() {
                   <p>
                     No traffic is blocked. Withdraw any plan before resolving.
                   </p>
+                  {source === "live" && (
+                    <div className="bxExplain">
+                      <strong>Impact preview · 15 minutes</strong>
+                      {!preview ? (
+                        <p>Checking the latest incident evidence…</p>
+                      ) : preview.version !== selected.version ? (
+                        <p>
+                          The incident changed. Close and reopen it to refresh.
+                        </p>
+                      ) : preview.reason ? (
+                        <p>{preview.reason}</p>
+                      ) : (
+                        preview.scope && (
+                          <>
+                            <p>
+                              Sensor {ip(preview.scope.src)} →{" "}
+                              {ip(preview.scope.dst)} · TCP {preview.scope.port}
+                              . This scope uses the latest event when proposed,
+                              even if an older event is selected.
+                            </p>
+                            <p>
+                              <b>
+                                {preview.matching} of {preview.scanned} sampled
+                                flows
+                              </b>{" "}
+                              {preview.matching === 1 ? "matches" : "match"}{" "}
+                              this scope, including {preview.unflagged}{" "}
+                              unflagged. {bytes(preview.bytes)} · {preview.apps}{" "}
+                              matched {preview.apps === 1 ? "app" : "apps"} ·{" "}
+                              {preview.unknown}{" "}
+                              {preview.unknown === 1 ? "flow" : "flows"} without
+                              an app match.
+                            </p>
+                            <p>
+                              Up to 1,000 recent live flows in the last hour.
+                              This estimate includes other apps using the same
+                              service.
+                            </p>
+                            {preview.expires && (
+                              <p>
+                                Expires at {date(preview.expires)}. Approval
+                                starts a fresh 15-minute window.
+                              </p>
+                            )}
+                            {preview.changed && (
+                              <p role="alert">
+                                Latest destination or eligibility changed. The
+                                saved scope stays fixed. Withdraw before
+                                proposing again.
+                              </p>
+                            )}
+                            {mask && (
+                              <p>
+                                Leave presentation mode to verify addresses
+                                before proposing or approving.
+                              </p>
+                            )}
+                          </>
+                        )
+                      )}
+                    </div>
+                  )}
                   <div className="tools">
                     {selected.plan === "None" ? (
                       <button
                         className="btn"
-                        disabled={pending}
+                        disabled={pending || !previewReady}
                         onClick={() => change("Propose")}
                       >
                         Propose quarantine
@@ -2067,7 +2159,7 @@ function App() {
                         {selected.plan === "Pending" && role !== "analyst" && (
                           <button
                             className="btn"
-                            disabled={pending}
+                            disabled={pending || !previewReady}
                             onClick={() => change("Approve")}
                           >
                             Approve simulation

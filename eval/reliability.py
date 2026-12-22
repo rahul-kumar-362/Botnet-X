@@ -11,6 +11,7 @@ from core import model
 from core.compat import FLAGS, category, cause, first_packet_features, sample_spreads
 from core.detector import Flow, active_bundle
 from core.schema import FEATURES, KNOWN_CLASSES
+from eval.compatibility import distance_report, transitions
 
 
 def read_sample(path):
@@ -69,6 +70,11 @@ def diagnostics(bundle, rows):
     }
     paired = [i for i, r in enumerate(rows) if r.first_flags is not None]
     comparison = None
+    states = [r.capture_state for r in rows]
+    distance = dict(
+        interpretation="Offline sensitivity only. Replace one group at a time with its nearest reference values. Counts overlap. A threshold crossing is neither a correction nor a safety verdict.",
+        full_counts=distance_report(bundle, raw, results, states),
+    )
     if paired:
         original = [results[i] for i in paired]
         adjusted = pd.DataFrame(
@@ -84,7 +90,31 @@ def diagnostics(bundle, rows):
         experiment = (
             candidate if spread.equals(adjusted) else model.gate(bundle, spread)
         )
+        paired_states = [states[i] for i in paired]
+        distance["first_packet"] = distance_report(
+            bundle, adjusted, candidate, paired_states
+        )
+        groups = {}
+        for state in sorted(set(paired_states)):
+            positions = [j for j, name in enumerate(paired_states) if state == name]
+            full, first, sd = (
+                [seq[j] for j in positions] for seq in (original, candidate, experiment)
+            )
+            groups[state] = dict(
+                full_counts=tally(full),
+                first_packet=tally(first),
+                first_plus_sample_sd=tally(sd),
+                flag_effect=transitions(full, first),
+                spread_effect=transitions(first, sd),
+                above_binary_range=int(
+                    (raw.iloc[[paired[j] for j in positions]][list(FLAGS)] > 1)
+                    .any(axis=1)
+                    .sum()
+                ),
+            )
         comparison = dict(
+            by_state=groups,
+            unpaired_tcp=sum(r.proto == "TCP" for r in rows) - len(paired),
             first_plus_sample_sd=tally(experiment),
             sd_changed_categories=sum(
                 category(a) != category(b) for a, b in zip(candidate, experiment)
@@ -96,6 +126,8 @@ def diagnostics(bundle, rows):
             ),
         )
     return dict(
+        format_version=2,
+        sensitivity=distance,
         model=bundle["report"]["id"],
         raw=tally(results),
         by_state=by_state,

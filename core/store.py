@@ -22,10 +22,11 @@ from sqlalchemy import (
     update,
 )
 
-from core import validation
+from core import rehearsal, validation
 
 metadata = MetaData()
 reviews = validation.review_table(metadata)
+plans = rehearsal.plan_table(metadata)
 
 
 def identity():
@@ -168,7 +169,12 @@ class Store:
             ).inserted_primary_key[0]
             return dict(id=fid, case_id=cid, duplicate=False)
 
+    def expire_plans(self):
+        with self.lock, self.db.begin() as conn:
+            rehearsal.expire(conn, plans, cases, audit, time.time())
+
     def change(self, cid, version, actor, action, note):
+        self.expire_plans()
         with self.lock, self.db.begin() as c:
             rec = c.execute(select(cases).where(cases.c.id == cid)).mappings().first()
             if not rec:
@@ -199,6 +205,41 @@ class Store:
                 if action == state:
                     raise Conflict("Already in this state")
                 state = action
+            if rec["source"] == "live" and action in ("Propose", "Approve", "Withdraw"):
+                now = time.time()
+                if action == "Withdraw":
+                    c.execute(delete(plans).where(plans.c.case_id == cid))
+                else:
+                    preview = rehearsal.preview(c, flows, plans, rec, now)
+                    if preview.get("reason") or preview["changed"]:
+                        raise Conflict(
+                            preview.get(
+                                "reason", "Target changed. Withdraw and review again."
+                            )
+                        )
+                    scope = preview["scope"]
+                    if action == "Propose":
+                        c.execute(
+                            insert(plans).values(
+                                case_id=cid, scope=scope, expires=now + rehearsal.TTL
+                            )
+                        )
+                    else:
+                        if (
+                            actor != "admin"
+                            or preview["expires"] is None
+                            or preview["expires"] <= now
+                        ):
+                            raise Conflict(
+                                "Approval requires an admin and an unexpired plan."
+                            )
+                        c.execute(
+                            update(plans)
+                            .where(plans.c.case_id == cid)
+                            .values(expires=now + rehearsal.TTL)
+                        )
+                    prefix = f"Simulation only · {scope['src']} to {scope['dst']} TCP {scope['port']} · {preview['matching']}/{preview['scanned']} sampled flows · 15 min. "
+                    note = (prefix + note)[:500]
             c.execute(
                 update(cases)
                 .where(cases.c.id == cid)
@@ -220,7 +261,8 @@ class Store:
             return validation.set_review(c, flows, reviews, uid, label, version, actor)
 
     def timeline(self, cid):
-        with self.db.connect() as c:
+        self.expire_plans()
+        with self.lock, self.db.connect() as c:
             result = dict(
                 events=[
                     x.body
@@ -242,11 +284,18 @@ class Store:
                 ],
             )
 
-            if c.scalar(select(cases.c.source).where(cases.c.id == cid)) == "live":
+            case = c.execute(select(cases).where(cases.c.id == cid)).mappings().first()
+            if case and case["source"] == "live":
+                result["preview"] = dict(
+                    version=case["version"],
+                    **rehearsal.preview(c, flows, plans, case, time.time()),
+                )
                 validation.annotate(c, reviews, result["events"])
             return result
 
     def snapshot(self, source, model_id=None):
+        if source == "live":
+            self.expire_plans()
         with self.db.connect() as c:
             end = c.scalar(select(func.max(flows.c.ts)).where(flows.c.source == source))
             anchor = time.time() if source == "live" else end or time.time()
@@ -265,7 +314,11 @@ class Store:
                 for x in c.execute(
                     select(cases)
                     .where(cases.c.source == source)
-                    .order_by((cases.c.state == "Resolved").asc(), cases.c.ts.desc())
+                    .order_by(
+                        (cases.c.plan != "None").desc(),
+                        (cases.c.state == "Resolved").asc(),
+                        cases.c.ts.desc(),
+                    )
                     .limit(200)
                 ).mappings()
             ]

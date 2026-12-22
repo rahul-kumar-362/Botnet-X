@@ -544,3 +544,21 @@
 .patternLink:hover {
   background: var(--shade);
 }
+.bxExplain {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 10px;
+  padding: 14px 16px;
+  margin: 16px 0;
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.bxExplain p {
+  margin: 6px 0 0;
+  color: var(--sub);
+}
+.stateTable table {
+  min-width: 650px;
+}

@@ -46,7 +46,7 @@ The local database grows until you prune. Example: `python manage.py prune repla
 
 ## Collector health
 
-Update the console, web build and collector together. Keep the existing database and active model. Version 0.4 uses the 0.3 database and Python dependencies. Run one live collector per server. Overview shows the last session reported to this server process. The dashboard counts traffic in a separate rolling sample that can include previous sessions.
+Update the console, web build and collector together. Keep the existing database and active model. Version 0.5 uses the existing dependencies and adds the response_scopes table without replacing prior records. Run one live collector per server. Overview shows the last session reported to this server process. The dashboard counts traffic in a separate rolling sample that can include previous sessions.
 
 - **Running** means the collector is reporting. Monitor the delivered count and last flow separately. A quiet link, wrong interface or upstream loss can leave a running collector without observations.
 - **Capture gaps** indicates a queue drop, a delivery without confirmation or an early capacity flush during this session. Expand Collector health to distinguish them. Zero queue drops cannot establish complete capture. Npcap, network adapter and driver losses remain unknown.
@@ -103,8 +103,22 @@ The rules that open incidents remain separate. A retry pattern to one service is
 
 Keep the collector and server open. Expand **Overview → Collector health**. In a session started with monitor.cmd and diagnostics enabled, this shows the exact generated name outside presentation mode. Custom paths stay in the terminal. An empty sample can occur before the first completed flow. If the sample is still being written, wait for 2,000 rows for a stable summary. A stopped shorter sample can also be used.
 
-Double-click **diagnostics.cmd** separately in the project folder. It only lists the ten most recent original timestamped monitor filenames in data. Check the date and size, then enter the matching number. It uses the current active trusted model and writes data/comparison-*.json. Repeating the operation creates another report. Older manually named files stay accessible via the offline CLI in the research guide. No sample is fabricated when missing. The summary records the sample and report times, model identifier and aggregate counts. Raw samples can still reveal traffic characteristics. Keep them private.
+Double-click **diagnostics.cmd** separately in the project folder. It lists original timestamped monitor samples in data, newest first. Check the date and size, then enter the matching number. It uses the current active trusted model and writes data/comparison-*.json. The Windows helper requests that Explorer select the finished report. The terminal always prints its location. Repeating the operation creates another report. Older manually named files stay accessible via the offline CLI in the research guide. No sample is fabricated when missing. The summary records the sample and report times, model identifier and aggregate counts. Raw samples can still reveal traffic characteristics. Keep them private.
 
 An active sample includes the first 2,000 completed observations from its session. **Model lab → Export counts** summarizes the selected part of the latest 1,000 hourly observations and includes a separate pattern count for 30 minutes. These numbers can differ. The counts export omits addresses, app names and diagnostic filenames. The ordinary Overview export contains sensitive data.
 
-If port 8765 is busy, avoid opening another monitor. Check the existing console and collector first. Only stop a server you recognize when you are ready to restart monitoring. Never terminate all Python processes.
+## Collector recovery
+
+If the dashboard shows Running with recent activity, leave it and the collector open. To analyze an existing file, open diagnostics.cmd separately. There is no need to interrupt capture.
+
+If collection has stopped but the 0.5 dashboard is still open, launch monitor.cmd once. Before asking to reuse it, the launcher checks a fresh, version-specific HMAC challenge against the installation's sensor key. No bearer token is sent for this check. The unprivileged loopback endpoint returns a busy indication and a proof. This check helps prevent accidental attachment to a different listener. Keep the machine and local accounts trusted. The check cannot protect against a compromised workstation or a replacement process after verification.
+
+Answer Y to restart only the collector, choose the adapter and select the two optional settings again. The Windows collector holds an exclusive byte-range lock on data/collector.lock while running. The file may remain after exit. Leave it in place. The lock is scoped to one installation. A running or draining heartbeat, including a stale one, prevents automatic reuse. Check the existing windows. For a stale session whose collector has exited, stop the known dashboard, then run monitor.cmd once. Older versions cannot answer the challenge. Never terminate an unidentified process.
+
+## Live response simulation
+
+The incident drawer uses the latest event at proposal time. Eligible evidence is an outbound sensor TCP attempt with an observed state, a known gateway and a public IPv4 destination. The sensor address, gateway, partial records, reported capture gaps, unsupported collectors and nonpublic targets are excluded. Verify the observed asset manually. Local IPs can be reassigned.
+
+The preview estimates impact on all applications using the same source, destination and TCP port in up to 1,000 recent live records from the last hour. App names are estimates. This preview can be empty on a historical case. It only describes past observations. Presentation mode hides addresses and disables new proposals and approvals in the UI.
+
+Analysts and admins may propose or withdraw. An admin can approve a pending simulation. The server freezes the scope, checks the case version and rejects a changed destination at approval. Approval begins a new 15-minute window. Proposals also expire after 15 minutes. Expiry is checked on the next live overview, incident read or incident change and logged once. Reopen a stale drawer to refresh its snapshot. Withdrawing or expiring clears the plan without resolving the case. Older unscoped plans must be withdrawn before starting again. Scope and sampled counts enter the private audit log. No firewall rule, quarantine command or background task is installed.
