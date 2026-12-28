@@ -198,7 +198,8 @@ class SessionTests(TestCase):
         )
 
     def test_launchers(self):
-        for x in ("compare", "train", "export", "launch"):
-            s = (APP / (x + "-v07.cmd")).read_text()
+        # v0.8 keeps the three offline v0.7 tools and replaces the live launcher.
+        for script in ("compare-v07.cmd", "train-v07.cmd", "export-v07.cmd", "launch-v08.cmd"):
+            s = (APP / script).read_text()
             f = s.split('if not exist "%~dp0')[1].split('"')[0].replace(chr(92), "/")
             self.assertTrue((APP / f).is_file())

@@ -37,13 +37,16 @@ def files():
 
 
 def bundle(target):
-    base = "Botnet-X-v0.8.0/"
+    base = "Botnet-X-v0.8.1/"
+    version = base.removeprefix("Botnet-X-v").rstrip("/")
     content = dict(files())
     for k in [
         "docs/v08.md",
         "docs/v07.md",
         "lab08/transfer.json",
         "scripts/preflight08.py",
+        "core/windows_checks.py",
+        "core/session08.py",
         "web/src/release08.ts",
         "web/dist/index.html",
         "shadow-v07/report.json",
@@ -54,6 +57,16 @@ def bundle(target):
     ]:
         if k not in content:
             raise ValueError(k)
+    if (
+        json.loads(Path("web/package.json").read_text())["version"] != version
+        or f'VERSION = "{version}"' not in Path("core/launcher.py").read_text()
+        or f"Botnet-X {version} - launch" not in Path("launch-v08.cmd").read_text()
+        or not any(
+            version in p.read_text(encoding="utf8")
+            for p in Path("web/dist/assets").glob("index-*.js")
+        )
+    ):
+        raise ValueError("Rebuild the dashboard and check version numbers")
     study = json.loads(Path("lab08/transfer.json").read_text())
     if (
         json.dumps(study, separators=(",", ":"))
@@ -155,4 +168,4 @@ def bundle(target):
 
 
 if __name__ == "__main__":
-    bundle(Path("research-runs/Botnet-X-v0.8.0.zip"))
+    bundle(Path("research-runs/Botnet-X-v0.8.1.zip"))

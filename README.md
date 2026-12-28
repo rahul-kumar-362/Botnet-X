@@ -2,11 +2,13 @@
 
 A local network monitoring and incident review console. Open a flagged connection, inspect the evidence, compare activity across IP endpoints and record a decision. The browser starts with sample data. You choose when to connect to a private workspace.
 
-**0.8.0 · Local pilot.** Rules raise live incidents. AI runs in shadow mode. Quarantine is simulated. Keep the service on loopback.
+**0.8.1 · Local pilot.** Rules raise live incidents. AI runs in shadow mode. Quarantine is simulated. Keep the service on loopback.
 
-## Upgrade from 0.7 on Windows
+## Upgrade from 0.7 or 0.8.0 on Windows
 
 [Follow these steps](START-HERE.txt). Extract the release separately, stop the old collector and server, then drag the original installation folder onto **launch-v08.cmd**. Check the location and accept the backup. Your original environment, model, keys and database stay in that installation. Ordinary monitoring and reviews continue to write records there.
+
+The Windows launcher checks exclusive collector access and local TCP app lookup before capture. After a normal stop, check the delivery summary in the original data folder. The [session report guide](docs/v08.md#session-reports) explains the three possible results.
 
 Open **Preview.html → Review desk** for a working example without installing anything. Use **Model lab → Cross-dataset** to see how the experimental models performed outside their training sources. The [0.8 guide](docs/v08.md) covers the new dashboard, checks, study and pilot plan.
 

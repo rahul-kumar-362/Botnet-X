@@ -28,6 +28,7 @@ import numpy as np
 
 from core.attribution import InterfaceContext, interface_info
 from core.pipeline import SAMPLE_NAME, Pipeline
+from core.session08 import save_report
 
 API = "http://127.0.0.1:8765/api/flows/"
 diagnostic_writer = None
@@ -376,7 +377,7 @@ def flush(all_flows=False, now=None):
             close_flow(k, "idle" if idle and not all_flows else "partial")
 
 
-def live_capture(adapter, client):
+def live_capture(adapter, client, *, report_dir=None):
     """One uninterrupted sniffer, one ordered flow builder, one delivery worker."""
     from scapy.all import AsyncSniffer
 
@@ -464,6 +465,10 @@ def live_capture(adapter, client):
             finally:
                 pipeline = None
                 signal.signal(signal.SIGINT, previous)
+                if report_dir is not None:
+                    if not started:
+                        worker.phase = "failed"
+                    save_report(worker, report_dir)
 
 
 if __name__ == "__main__":
@@ -559,7 +564,7 @@ if __name__ == "__main__":
                     ap.error("Diagnostic file already exists. Choose a new name.")
                 print("Private feature diagnostics:", args.diagnostics, flush=True)
             try:
-                live_capture(adapter, client)
+                live_capture(adapter, client, report_dir=Path("data"))
             finally:
                 if diagnostic_writer is not None:
                     diagnostic_writer.close()

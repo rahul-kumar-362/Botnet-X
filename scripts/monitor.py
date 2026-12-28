@@ -12,6 +12,7 @@ import httpx
 
 from core.attribution import interface_info
 from core.launcher import VERSION, sensor_key, server_status
+from core.windows_checks import run_checks
 
 APP = Path(__file__).resolve().parents[1]
 
@@ -64,15 +65,21 @@ def launch():
             "Verified Botnet-X console is open. Restart just the collector? [y/N] "
         ).strip().lower() not in ("y", "yes"):
             return 0
+    lookup_available = run_checks()
     from scapy.all import conf
 
     adapter = choose_adapter(conf.ifaces.values(), conf.route.routes)
     if not adapter:
         return 0
-    print(
-        "Optional app matching stores executable names with local TCP records and in raw exports."
-    )
-    apps = input("Enable Windows app matching? [y/N] ").strip().lower() in ("y", "yes")
+    apps = False
+    if lookup_available:
+        print(
+            "Optional app matching stores executable names with local TCP records and in raw exports."
+        )
+        apps = input("Enable Windows app matching? [y/N] ").strip().lower() in (
+            "y",
+            "yes",
+        )
     print(
         "Diagnostics save up to 2,000 flow summaries locally without IPs, apps or payloads."
     )

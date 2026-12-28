@@ -84,6 +84,8 @@ class Pipeline:
         self.count = self.packet_peak = self.packet_drops = self.max_lag_ms = 0
         self.flow_peak = self.flow_drops = self.unconfirmed = self.delivered = 0
         self.early_flushes = 0
+        self.health_errors = 0
+        self.final_health_sent = False
         self.diagnostic_file = None
         self.diagnostic_error = False
         self.error = None
@@ -180,7 +182,10 @@ class Pipeline:
             )
         try:
             self.report(h.model_dump())
+            if h.phase in ("stopped", "failed"):
+                self.final_health_sent = True
         except httpx.HTTPError:
+            self.health_errors += 1
             if verbose:
                 print(
                     "Collector health update unavailable. Check the local server.",

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import httpx
 
-VERSION = "0.8.0"
+VERSION = "0.8.1"
 
 
 def status_proof(secret, nonce, busy):

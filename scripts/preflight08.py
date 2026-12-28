@@ -36,6 +36,8 @@ def verify(folder):
         "service.py",
         "launch-v08.cmd",
         "core/review_desk.py",
+        "core/windows_checks.py",
+        "core/session08.py",
     }.issubset(hashes):
         raise ValueError("Incomplete file list. Extract the full release.")
     return len(hashes)

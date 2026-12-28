@@ -9,7 +9,7 @@ if not exist "%root%\monitor.cmd" goto missing
 if not exist "%root%\.venv\Scripts\python.exe" goto missing
 if not exist "%~dp0scripts\monitor.py" goto missing
 pushd "%root%" || goto missing
-echo Botnet-X 0.8 - launch
+echo Botnet-X 0.8.1 - launch
 echo Stop the old collector and server before launching.
 echo Existing installation:
 cd

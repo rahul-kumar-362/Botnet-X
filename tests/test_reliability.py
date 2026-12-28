@@ -197,7 +197,11 @@ class QueueTests(unittest.TestCase):
             ),
             patch.object(capture, "send", saved.append),
         ):
-            capture.live_capture("memory", client)
+            with tempfile.TemporaryDirectory() as folder:
+                capture.live_capture("memory", client, report_dir=Path(folder))
+                report = json.loads(next(Path(folder).glob("v08-health*.json")).read_text())
+                self.assertEqual(report["delivery"], "ok")
+                self.assertEqual(report["counters"]["delivered"], 20)
         self.assertEqual(len(saved), 20)
         self.assertTrue(all(r["capture_state"] == "partial" for r in saved))
         self.assertEqual(client.post.call_args.kwargs["json"]["phase"], "stopped")
