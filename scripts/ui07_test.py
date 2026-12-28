@@ -56,7 +56,7 @@ with sync_playwright() as p:
     ):
         button(name)
         fits()
-    field = page.locator(".x07 input")
+    field = page.locator(".x07 input").first
     field.set_input_files(
         {
             "name": "invalid.json",

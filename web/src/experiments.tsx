@@ -3,6 +3,7 @@ import { FlaskConical, Upload, Download, Play } from "lucide-react";
 import { save } from "./data";
 import { release } from "./release07";
 import "./lab07.css";
+import { Transfer } from "./transfer";
 
 const names = {
   real_only: "Real only",
@@ -23,6 +24,7 @@ const tabs = [
   "Stress test",
   "My sample",
   "Data coverage",
+  "Cross-dataset",
 ];
 type Mode = (typeof keys)[number];
 type Count = {
@@ -324,6 +326,116 @@ function Families({ t }: { t: Training }) {
     </>
   );
 }
+function CompareSessions({ s, mode }: { s: Sample; mode: Mode }) {
+  const [ref, set] = useState<Sample>(),
+    [error, fail] = useState("");
+  async function load(f?: File) {
+    if (!f) return;
+    fail("");
+    set(undefined);
+    try {
+      if (f.size > 500000) throw Error();
+      const d = read07(JSON.parse(await f.text()));
+      if (d.format !== "bx07-sample" || d.model_id !== s.model_id)
+        throw Error();
+      set(d);
+    } catch {
+      fail("Choose a saved sample from the same model report.");
+    }
+  }
+  const a = s.profiles[mode],
+    b = ref?.profiles[mode];
+  const present = Object.keys(states).filter(
+    (k) => a.by_state[k] || b?.by_state[k],
+  );
+  const shared = present.filter((k) => a.by_state[k] && b?.by_state[k]);
+  const denom = shared.reduce((n, k) => n + a.by_state[k].rows, 0);
+  const rate = (c?: Count) => (c && c.rows ? c.unfamiliar / c.rows : 0);
+  const adjusted =
+    b && denom
+      ? shared.reduce(
+          (v, k) =>
+            v +
+            (rate(a.by_state[k]) - rate(b.by_state[k])) * a.by_state[k].rows,
+          0,
+        ) / denom
+      : null;
+  return (
+    <div className="note7">
+      <div className="head7">
+        <strong>Compare another session</strong>
+        <label className="btn" style={{ cursor: "pointer" }}>
+          Choose reference JSON
+          <input
+            type="file"
+            aria-label="Reference counts"
+            accept=".json"
+            hidden
+            onChange={(e) => {
+              void load(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+          />
+        </label>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {b ? (
+        <>
+          <p>
+            {names[mode]} · Reference {fmt(b.total.rows)} rows · Selected{" "}
+            {fmt(a.total.rows)} rows. Figures show the share marked unfamiliar.
+          </p>
+          <div className="grid7">
+            <table>
+              <thead>
+                <tr>
+                  <th>State</th>
+                  <th>Reference</th>
+                  <th>Selected</th>
+                  <th>Change in points</th>
+                </tr>
+              </thead>
+              <tbody>
+                {["all", ...present].map((k) => {
+                  const l = k === "all" ? b.total : b.by_state[k],
+                    r = k === "all" ? a.total : a.by_state[k];
+                  return (
+                    <tr key={k}>
+                      <th>{states[k] || "Overall"}</th>
+                      <td>{l ? pct(l.unfamiliar, l.rows) : "—"}</td>
+                      <td>{r ? pct(r.unfamiliar, r.rows) : "—"}</td>
+                      <td>
+                        {l && r ? ((rate(r) - rate(l)) * 100).toFixed(2) : "—"}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p>
+            {adjusted === null
+              ? "No shared states."
+              : "Change at the selected traffic mix: " +
+                (adjusted * 100).toFixed(2) +
+                " percentage points. Weighted by " +
+                fmt(denom) +
+                " selected rows in shared states."}{" "}
+            Different sessions may overlap. No verified outcome labels.
+          </p>
+          <button className="link" onClick={() => set(undefined)}>
+            Remove reference
+          </button>
+        </>
+      ) : (
+        <p>
+          Use saved comparison counts from another session. Files stay in this
+          browser.
+        </p>
+      )}
+    </div>
+  );
+}
 function Profiles({ s }: { s: Sample }) {
   const [mode, set] = useState<Mode>("guard"),
     group = s.profiles[mode];
@@ -383,6 +495,7 @@ function Profiles({ s }: { s: Sample }) {
         Model report {s.model_id} · These observations have no verified labels.
         Counts describe behaviour only. A missing reply cannot establish safety.
       </p>
+      {s.format === "bx07-sample" && <CompareSessions s={s} mode={mode} />}
     </>
   );
 }
@@ -482,6 +595,7 @@ export function Experiments({
     [t, setT] = useState<Training>(included.training),
     [s, setS] = useState<Sample>(),
     [own, setOwn] = useState(false),
+    [version, advance] = useState(0),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const file = useRef<HTMLInputElement>(null);
@@ -497,6 +611,7 @@ export function Experiments({
         setTab(0);
         setS(undefined);
       } else {
+        advance((n) => n + 1);
         setS(doc);
         setTab(3);
       }
@@ -517,6 +632,7 @@ export function Experiments({
     try {
       const doc = read07(await evaluate());
       if (doc.format !== "bx07-sample") throw Error();
+      advance((n) => n + 1);
       setS(doc);
       setOwn(true);
       setTab(3);
@@ -529,19 +645,21 @@ export function Experiments({
     }
   }
   const status =
-    tab === 4
-      ? "Included dataset"
-      : tab === 2
-        ? "Included simulation · CPU"
-        : tab === 3
-          ? s
-            ? own
-              ? "Last comparison"
-              : "Imported diagnostic"
-            : "Private session"
-          : (t === included.training ? "Included run" : "Imported run") +
-            " · " +
-            t.hardware.requested.toUpperCase();
+    tab === 5
+      ? "v0.8 transfer study · CPU"
+      : tab === 4
+        ? "Included dataset"
+        : tab === 2
+          ? "Included simulation · CPU"
+          : tab === 3
+            ? s
+              ? own
+                ? "Last comparison"
+                : "Imported diagnostic"
+              : "Private session"
+            : (t === included.training ? "Included run" : "Imported run") +
+              " · " +
+              t.hardware.requested.toUpperCase();
   return (
     <section className="panel pad x07">
       <div className="head7">
@@ -654,7 +772,7 @@ export function Experiments({
             </div>
           </div>
           {s ? (
-            <Profiles s={s} />
+            <Profiles key={version} s={s} />
           ) : (
             <div className="note7">
               For an earlier saved session run compare-v07.cmd and select the
@@ -665,6 +783,7 @@ export function Experiments({
         </>
       )}
       {tab === 4 && <Coverage />}
+      {tab === 5 && <Transfer />}
     </section>
   );
 }

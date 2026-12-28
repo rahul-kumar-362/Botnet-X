@@ -5,13 +5,9 @@ from pathlib import Path
 
 
 def files():
-    for (
-        name
-    ) in """.gitignore .dockerignore Dockerfile compose.yaml compose.postgres.yaml bootstrap.py capture.py manage.py replay_cic.py train.py run.py service.py start.sh requirements.txt README.md START-HERE.txt examples/connections.ndjson web/index.html web/package.json web/package-lock.json web/tsconfig.json web/vite.config.ts colab/Botnet-X-v07-Data.zip colab/Botnet-X-v07-T4.ipynb colab/Botnet-X-T4.ipynb colab/CIC2017-v06.npz""".split():
+    for name in """.gitignore .dockerignore Dockerfile compose.yaml compose.postgres.yaml bootstrap.py capture.py manage.py replay_cic.py train.py run.py service.py start.sh requirements.txt README.md START-HERE.txt examples/connections.ndjson web/index.html web/package.json web/package-lock.json web/tsconfig.json web/vite.config.ts colab/Botnet-X-v07-Data.zip colab/Botnet-X-v07-T4.ipynb colab/Botnet-X-T4.ipynb colab/CIC2017-v06.npz""".split():
         yield name, Path(name)
-    for (
-        k
-    ) in "start monitor check-baseline diagnostics compare-v06 train-v06 compare-v07 train-v07 export-v07 launch-v07".split():
+    for k in "start monitor check-baseline diagnostics compare-v06 train-v06 compare-v07 train-v07 export-v07 launch-v08".split():
         yield k + ".cmd", Path(k + ".cmd")
     for folder, types in [
         ("web/src", [".tsx", ".ts", ".css"]),
@@ -22,6 +18,7 @@ def files():
         ("eval", [".py"]),
         ("tests", [".py"]),
         ("training", [".py"]),
+        ("lab08", [".py", ".json"]),
         ("lab07", [".py", ".md", ".json"]),
         ("assets07", [".json"]),
         ("shadow-v06", [".json", ".npz", ".ubj"]),
@@ -40,10 +37,14 @@ def files():
 
 
 def bundle(target):
-    base = "Botnet-X-v0.7.0/"
+    base = "Botnet-X-v0.8.0/"
     content = dict(files())
     for k in [
+        "docs/v08.md",
         "docs/v07.md",
+        "lab08/transfer.json",
+        "scripts/preflight08.py",
+        "web/src/release08.ts",
         "web/dist/index.html",
         "shadow-v07/report.json",
         "shadow-v07/stress-report.json",
@@ -53,6 +54,17 @@ def bundle(target):
     ]:
         if k not in content:
             raise ValueError(k)
+    study = json.loads(Path("lab08/transfer.json").read_text())
+    if (
+        json.dumps(study, separators=(",", ":"))
+        not in content["web/src/release08.ts"].read_text()
+    ):
+        raise ValueError("Regenerate the study and desk fixtures")
+    for built in (content["Preview.html"], *Path("web/dist/assets").glob("index-*.js")):
+        if "bx08-transfer-v1" not in built.read_text(
+            encoding="utf8"
+        ) or "bx08-desk-counts" not in built.read_text(encoding="utf8"):
+            raise ValueError("Rebuild the 0.8 dashboard")
     run = json.loads(Path("shadow-v07/report.json").read_text())
     validation = json.loads(Path("assets07/validation.json").read_text())
     if any(h != validation["sha256"][k] for k, h in run["files"].items()):
@@ -98,7 +110,7 @@ def bundle(target):
                 raise ValueError(name)
             data = f.read_bytes()
             if (
-                name != "scripts/package07.py"
+                name != "scripts/package08.py"
                 and f.suffix
                 in (
                     ".py",
@@ -143,4 +155,4 @@ def bundle(target):
 
 
 if __name__ == "__main__":
-    bundle(Path("research-runs/Botnet-X-v0.7.0.zip"))
+    bundle(Path("research-runs/Botnet-X-v0.8.0.zip"))

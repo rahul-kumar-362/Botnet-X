@@ -42,3 +42,19 @@ class PostgresTest(unittest.TestCase):
             store.snapshot("replay")["incidents"][0]["state"], "Investigating"
         )
         self.assertEqual(store.timeline(cid)["history"][0]["note"], "Review")
+
+    def test_live_desk(self):
+        from test_live_policy import observation
+        from core.review_desk import desk, observation as detail
+        from manage import preview_prune
+
+        store = Store(os.environ["BX_TEST_DATABASE_URL"])
+        self.addCleanup(store.db.dispose)
+        live = observation(1, state="unanswered")
+        live.ts = time.time() - 0.001
+        live.uid = uuid.uuid4().hex
+        saved = store.ingest("live", live, Detector(live=True))
+        snap = desk(store.db)
+        self.assertTrue(snap["states"]["unanswered"]["rows"])
+        self.assertEqual(detail(store.db, saved["id"], live.ts)["uid"], live.uid)
+        self.assertGreaterEqual(preview_prune(store.db, "live", time.time())[0], 1)

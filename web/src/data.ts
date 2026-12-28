@@ -91,6 +91,10 @@ export type Rhythms = {
   rows: Pattern[];
 };
 export type EventRow = {
+  forward_packets?: number;
+  reverse_packets?: number;
+  duration_s?: number;
+  shadow_error?: boolean;
   spread_assessment?: "benign" | "class" | "unfamiliar" | "ambiguous";
   first_packet_assessment?: "benign" | "class" | "unfamiliar" | "ambiguous";
   flag_input_changed?: boolean;
@@ -141,7 +145,7 @@ export type Incident = {
 };
 export type Log = {
   ts: number;
-  case_id: number;
+  case_id: number | null;
   actor: string;
   action: string;
   note: string;
@@ -168,6 +172,17 @@ export type HourBin = [number, number, number, number, number, number];
 export type Snapshot = {
   series?: HourBin[];
   server_version?: string;
+  disk?: {
+    free_mib: number;
+    database_bytes: number | null;
+    low: boolean;
+  } | null;
+  shadow_health?: {
+    enabled: boolean;
+    failures: number;
+    skipped: number;
+    waiting: boolean;
+  } | null;
   rhythms?: Rhythms | null;
   collector?: CollectorHealth | null;
   source: Source;

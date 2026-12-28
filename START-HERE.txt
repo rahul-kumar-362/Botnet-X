@@ -1,65 +1,63 @@
-BOTNET-X 0.7.0  |  Windows upgrade from 0.6
-==========================================
+BOTNET-X 0.8.0   |   WINDOWS LOCAL PILOT
+=========================================
 
-Use Extract All. Keep the entire new folder separate from your installation.
-Leave v0.6 intact. No copy, cut, reinstall or retraining is required.
+First, extract the entire ZIP to a separate folder. Keep your old installation.
+Double-click Preview.html to try Review desk with example records. The preview
+does not connect to your network. The full console opens from launch-v08.cmd.
 
-1. Try the dashboard
-   Double-click Preview.html. Choose Model lab in the sidebar.
-   Benchmark, Unseen families, Stress test and Data coverage show actual
-   offline results. Other preview pages use example data.
+If you used v0.7 with an earlier installation
+---------------------------------------------
 
-2. Compare an earlier private sample while v0.6 keeps running (optional)
-   In File Explorer, open the new folder containing compare-v07.cmd.
-   Drag your original Botnet-X folder containing .venv, monitor.cmd and data
-   onto the NEW compare-v07.cmd. Press Enter to use the included models.
-   Enter the number beside the exact session filename you want.
-   Match the full name under Overview > Collector health. Numbers can change.
-   The command writes data\v07-comparison-*.json in the original folder.
-   In Preview.html, choose Model lab > Open v0.7 report. Select that new
-   JSON file. Keep the raw JSONL, access keys, models and database private.
+1. Locate the ORIGINAL folder with monitor.cmd, .venv, data and models.
+   You will use this same folder for your private files. Leave the v0.7 release
+   where it is. Do not move models, paste update files into the original
+   installation or create a second environment.
 
-3. Start v0.7 on your laptop
-   If monitoring is running, press Ctrl+C once in the collector and wait
-   for final delivery. Then press Ctrl+C in the old dashboard server.
-   Keep a private backup of your installation before using a new release.
+2. If you are monitoring, press Ctrl+C once in the collector window. Wait
+   for its final delivery report, then press Ctrl+C in the server window.
+   Closing a browser tab alone leaves the server running.
 
-   Open the new folder containing launch-v07.cmd in File Explorer.
-   Click the address bar, type powershell and press Enter.
-   Paste only the next command in that PowerShell window.
+3. In File Explorer drag the ORIGINAL Botnet-X folder onto launch-v08.cmd
+   in the NEW folder. Alternatively, open PowerShell in the new folder
+   and use the following command if this is your original installation path.
 
-   .\launch-v07.cmd "C:\PROJECT BOTNET-X\Botnet-X"
+   .\launch-v08.cmd "C:\PROJECT BOTNET-X\Botnet-X"
 
-   Or drag the original Botnet-X folder onto the NEW launch-v07.cmd.
-   Use either method once. Select your authorized adapter. App matching is
-   optional. Answer Y to saving a private diagnostic sample if you want
-   the comparison. Keep both windows open. Refresh with Ctrl+F5.
-   Open Live sensor using your existing analyst key. Never send that key.
+   Confirm the original folder shown is yours before pressing Y. The new
+   launcher checks the release, environment, keys, model reference, available
+   storage and default SQLite database. Press Enter to accept the backup.
+   Wait for "Verified copy". This backs up the database only. Keep your
+   configuration, models, keys, diagnostic samples and backups private.
 
-   Confirm Settings > 0.7.0 and Overview > Collector health > Running.
-   At 2,000 / 2,000 open Model lab > My sample > Compare this session.
-   Save counts exports aggregate JSON. Collection can continue.
-   For another model folder or an older session use step 2.
+4. Choose the adapter you are authorized to monitor. App matching is optional.
+   Answer Y to diagnostics if you want a new 2,000-row comparison. Leave both
+   windows open. Follow the server link to http://127.0.0.1:8765. Use Ctrl+F5
+   to reload. Click Demo mode, enter the analyst value from the ORIGINAL
+   data\access.json and choose Live sensor. Never send that file or key.
 
-   The launcher uses your original environment, keys, database and active
-   model. Ordinary monitoring writes session data there. Offline candidates
-   never activate, block traffic or change incident rules.
-   To roll back, stop the new collector and server in that order, then run
-   monitor.cmd in your original folder. Never run two collectors together.
+5. Verify Settings shows 0.8.0 and Collector health is Running in Overview.
+   Open Review desk. Click Breakdown by connection state, then No reply seen.
+   Select a group to inspect, and click one observation for its evidence.
+   Keep an uncertain event unlabelled. Refresh snapshot includes newer rows.
+   Save totals exports a summary of this snapshot, regardless of filters.
 
-4. Optional training and data
-   CPU models are included. Only use Colab if you want a fresh run.
-   Upload colab\Botnet-X-v07-T4.ipynb at https://colab.research.google.com/
-   Choose Runtime > Change runtime type > T4 GPU if available. Run all.
-   At the prompt select only colab\Botnet-X-v07-Data.zip. Keep this inner
-   ZIP intact. The notebook uses CPU if no T4 is detected. Extract results
-   into a separate folder. Open report.json in Model lab. For a private
-   comparison, paste that folder at Candidate folder in step 2.
+6. At 2,000 / 2,000 choose Model lab > My sample > Compare this session.
+   Use Choose reference JSON to compare with previously saved v0.7 counts
+   from the same model report. Save counts saves a compatible comparison.
+   Review desk totals are a different file format. Keep raw JSONL private.
 
-   Drag the old folder onto train-v07.cmd for a fresh CPU run or onto
-   export-v07.cmd for three separate CSV files. Results go to a new folder
-   in research-runs inside this release. The CPU model folder ends in
-   \models and contains report.json. Keep synthetic training variants
-   separate from the real benchmark and the unlabelled stress tests.
+Going back
+----------
+Stop the new collector and server in that order. Reopen the earlier
+launch-v07.cmd with the same original installation. Both versions use
+the same data folder. Going back to the earlier software preserves new
+history. See docs\operations.md for restoring a database copy if necessary.
 
-New installation? See README.md. For limits and evidence see docs\v07.md.
+New installation? Follow README.md. Use start.cmd for initial setup.
+Need older diagnostic comparisons? Drag the original installation onto
+compare-v07.cmd. Match the full timestamped filename under Collector health.
+
+This release adds investigation and reliability tools. Your active model and
+live rules stay in place. Quarantine is simulated. Operate on one trusted
+computer. A model suggestion alone cannot confirm an infection.
+See docs\v08.md for scope, tests, limitations and next validation steps.

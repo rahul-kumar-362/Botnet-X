@@ -3,6 +3,7 @@
 import json
 import os
 import secrets
+import shutil
 import time
 from collections import deque
 from hmac import compare_digest
@@ -22,6 +23,7 @@ from sqlalchemy import text
 from core.detector import Detector, Flow, active_bundle, indicators
 from core.launcher import VERSION, status_proof
 from core.live import CAPTURE_POLICY
+from core.review_desk import desk, observation
 from core.monitor import population_shift
 from core.pipeline import Health, HealthStore
 from core.rhythm import RhythmTracker
@@ -62,6 +64,29 @@ class ObservationReview(BaseModel):
     uid: str = Field(min_length=8, max_length=100, pattern=r"^[a-zA-Z0-9_.:-]+$")
     label: Literal["expected", "threat", "clear"]
     version: int = Field(ge=0)
+
+
+def disk_status(db):
+    try:
+        root = Path("data")
+        local = db.dialect.name == "sqlite" and db.url.database not in (
+            None,
+            ":memory:",
+        )
+        if local:
+            dbfile = Path(db.url.database)
+            root = dbfile.parent
+            size = dbfile.stat().st_size
+            try:
+                size += Path(str(dbfile) + "-wal").stat().st_size
+            except FileNotFoundError:
+                pass
+        else:
+            size = None
+        free = shutil.disk_usage(root).free // 1048576
+        return dict(free_mib=free, database_bytes=size, low=free < 512)
+    except OSError:
+        return None
 
 
 def create_app(db_url=None, tokens=None):
@@ -249,6 +274,28 @@ def create_app(db_url=None, tokens=None):
                 rhythms.capture(flow)
             return result
 
+    desk_lock = Lock()
+
+    @app.get("/api/desk")
+    def review_desk(actor=Depends(user)):
+        if not desk_lock.acquire(blocking=False):
+            raise HTTPException(409, "Another snapshot is loading. Try again shortly.")
+        try:
+            return JSONResponse(desk(store.db))
+        finally:
+            desk_lock.release()
+
+    @app.get("/api/desk/flow/{fid}")
+    def desk_flow(fid: int, ts: float, actor=Depends(user)):
+        if not 0 < fid < 2**63 or not 0 < ts < 4102444800:
+            raise HTTPException(422, "Invalid observation")
+        item = observation(store.db, fid, ts)
+        if item is None:
+            raise HTTPException(
+                404, "Observation is no longer available. Refresh the review desk."
+            )
+        return item
+
     @app.get("/api/overview/{source}")
     def overview(source: Source, actor=Depends(user)):
         result = store.snapshot(source, bundle["report"]["id"] if bundle else None)
@@ -261,6 +308,10 @@ def create_app(db_url=None, tokens=None):
         return dict(
             **result,
             server_version=VERSION,
+            disk=disk_status(store.db),
+            shadow_health=detectors["live"].shadow_health()
+            if source == "live"
+            else None,
             rhythms=patterns,
             role=actor,
             collector=collector.snapshot() if source == "live" else None,

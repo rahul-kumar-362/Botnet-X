@@ -291,7 +291,25 @@ class Store:
 
     def review(self, uid, label, version, actor):
         with self.lock, self.db.begin() as c:
-            return validation.set_review(c, flows, reviews, uid, label, version, actor)
+            result = validation.set_review(
+                c, flows, reviews, uid, label, version, actor
+            )
+            fid, cid = c.execute(
+                select(flows.c.id, flows.c.case_id).where(
+                    flows.c.source == "live", flows.c.uid == uid
+                )
+            ).one()
+            c.execute(
+                insert(audit).values(
+                    source="live",
+                    ts=result["ts"],
+                    case_id=cid,
+                    actor=actor,
+                    action="Observation review",
+                    note=f"Flow {fid} · {label} · revision {result['version']}",
+                )
+            )
+            return result
 
     def timeline(self, cid):
         self.expire_plans()

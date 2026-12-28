@@ -32,9 +32,11 @@ python manage.py restore data/snapshot.db data/recovered.db
 
 Both commands verify SQLite integrity and refuse to overwrite a file. To recover, stop the service, preserve the old database and corresponding WAL/SHM files together, then move the verified restored file to data/console.db. Start the service and verify a known incident. For PostgreSQL use pg_dump and restore to a new database with pg_restore, then test before switching. Back up trusted model files and local configuration separately. Store backups encrypted and restrict access. Do not use docker compose down -v unless you intend to erase the volumes.
 
-The local database grows until you prune. Example: `python manage.py prune replay --days 30 --apply` permanently removes replay flows older than 30 days by event timestamp. Summaries, latest evidence, addresses and audit notes remain. This is not a complete privacy erasure. Pruning also removes old idempotency keys.
+The local database grows until you prune. Run `python manage.py prune live --days 30` to preview counts without deleting records. Check the source and cutoff. After a verified backup, `python manage.py prune replay --days 30 --apply` permanently removes replay flows older than 30 days by event timestamp. Summaries, latest evidence, addresses and audit notes remain. This is not a complete privacy erasure. Pruning also removes old idempotency keys.
 
 ## How to interpret coverage
+
+[Review desk](v08.md) uses a separate fixed one-hour snapshot with up to 5,000 recent and 10,000 comparison records. Select Refresh snapshot to include new flows. The following limits apply to the original overview views.
 
 - The traffic selector affects metrics, topology and charts. Incident views use the latest 200 cases with unresolved cases first, across all dates. Cards, flow rows, app-filtered charts and topology sample the latest 1,000 observations of the last hour. The unfiltered activity chart uses five-second totals for the selected period and visible policies. Timelines show 50 recent retained events. Audit views show the last 100 entries. The data export is a snapshot, not a backup.
 - Presentation mode hides addresses, session labels, application names and notes in the UI. It is not access control. The browser still receives private data. JSON export is disabled while masking.
@@ -46,7 +48,7 @@ The local database grows until you prune. Example: `python manage.py prune repla
 
 ## Collector health
 
-Update the console, web build and collector together. Keep the existing database and active model. Version 0.7 keeps the 0.6 Python dependencies and database schema. See [offline model comparison](v07.md). Run one live collector per server. Overview shows the last session reported to this server process. The dashboard counts traffic in a separate rolling sample that can include previous sessions.
+Update the console, web build and collector together. Keep the existing database and active model. Version 0.8 keeps the 0.7 Python dependencies and database schema. See [offline model comparison](v07.md). Run one live collector per server. Overview shows the last session reported to this server process. The dashboard counts traffic in a separate rolling sample that can include previous sessions.
 
 - **Running** means the collector is reporting. Monitor the delivered count and last flow separately. A quiet link, wrong interface or upstream loss can leave a running collector without observations.
 - **Capture gaps** indicates a queue drop, a delivery without confirmation or an early capacity flush during this session. Expand Collector health to distinguish them. Zero queue drops cannot establish complete capture. Npcap, network adapter and driver losses remain unknown.
@@ -111,7 +113,7 @@ An active sample includes the first 2,000 completed observations from its sessio
 
 If the dashboard shows Running with recent activity, leave it and the collector open. To analyze an existing file, open diagnostics.cmd separately. There is no need to interrupt capture.
 
-If collection has stopped but the 0.7 dashboard is still open, repeat the launch-v07.cmd command you used to start it. On a standalone 0.7 installation use monitor.cmd. Before asking to reuse it, the launcher checks a fresh, version-specific HMAC challenge against the installation's sensor key. No bearer token is sent for this check. The unprivileged loopback endpoint returns a busy indication and a proof. This check helps prevent accidental attachment to a different listener. Keep the machine and local accounts trusted. The check cannot protect against a compromised workstation or a replacement process after verification.
+If collection has stopped but the 0.8 dashboard is still open, repeat the launch-v08.cmd command you used to start it. On a standalone 0.8 installation use monitor.cmd. Before asking to reuse it, the launcher checks a fresh, version-specific HMAC challenge against the installation's sensor key. No bearer token is sent for this check. The unprivileged loopback endpoint returns a busy indication and a proof. This check helps prevent accidental attachment to a different listener. Keep the machine and local accounts trusted. The check cannot protect against a compromised workstation or a replacement process after verification.
 
 Answer Y to restart only the collector, choose the adapter and select the two optional settings again. The Windows collector holds an exclusive byte-range lock on data/collector.lock while running. The file may remain after exit. Leave it in place. The lock is scoped to one installation. A running or draining heartbeat, including a stale one, prevents automatic reuse. Check the existing windows. For a stale session whose collector has exited, stop the known dashboard, then run monitor.cmd once. Older versions cannot answer the challenge. Never terminate an unidentified process.
 
