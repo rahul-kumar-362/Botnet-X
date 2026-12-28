@@ -179,6 +179,8 @@ NAMES = {
     "beaconing": "Periodic connections",
     "port_sweep": "Port sweep",
     "host_fanout": "Host fan-out",
+    "udp_fanout": "UDP host fan-out",
+    "udp_sweep": "UDP port sweep",
     "slow_http": "Repeated slow connections",
     "exfil_spike": "Outbound volume spike",
 }
@@ -311,11 +313,21 @@ class Detector:
         state = flow.capture_state or ("datagram" if flow.proto == "UDP" else "partial")
         signals = {}
         flags, reasons, context = self.capture_tracker.assess(
-            src, dst, self.clock, f, state, observed=flow.ts, details=signals
+            src,
+            dst,
+            self.clock,
+            f,
+            state,
+            observed=flow.ts,
+            details=signals,
+            proto=flow.proto,
+            gap=flow.capture_gap,
         )
         if signals:
             row["signals"] = signals
-        rule, rule_reasons, rule_context = capture_rules(f, flow.proto, state)
+        rule, rule_reasons, rule_context = (
+            ("", [], []) if flow.capture_gap else capture_rules(f, flow.proto, state)
+        )
         reasons.extend(rule_reasons)
         context.extend(rule_context)
         if flow.capture_gap:
@@ -333,6 +345,9 @@ class Detector:
         score = round(risk * 100)
         if name:
             score = max(score, 90 if name == "Watchlist match" else 75 if rule else 55)
+            if flags and not rule and name != "Watchlist match":
+                # Repetition increases evidence of spread, not certainty of malware.
+                score = min(score, 69)
         row.update(
             policy=CAPTURE_POLICY,
             capture_state=state,

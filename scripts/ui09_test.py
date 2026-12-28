@@ -69,6 +69,32 @@ def test():
         click("Model lab")
         click("Protocol study")
         see("8 / 4,513")
+        see("Native detection validation")
+        see("43,610 / 47,859")
+        native = page.get_by_label("Native validation counts")
+        native.set_input_files(
+            dict(name="invalid.json", mimeType="application/json", buffer=b"{}")
+        )
+        see("Choose a valid capture-v3 native validation JSON file.")
+        native.set_input_files(
+            dict(
+                name="native.json",
+                mimeType="application/json",
+                buffer=json.dumps(
+                    dict(
+                        format="bx11-native-v1",
+                        policy="capture-v3",
+                        totals=dict(
+                            expected=dict(observations=10, alerts=0),
+                            threat=dict(observations=20, alerts=1),
+                            unknown={},
+                        ),
+                    )
+                ).encode(),
+            )
+        )
+        see("1 / 20")
+        fits()
         page.get_by_text("v0.10 UDP direction study", exact=False).click()
         see("11,324 / 14,465")
         fits()
@@ -83,7 +109,9 @@ def test():
         if os.getenv("BX_SAMPLE") and os.getenv("BX_REFERENCE"):
             f = Path(os.environ["BX_SAMPLE"])
             doc = json.loads(f.read_text())
-            upload = page.locator(".x07 input").first
+            upload = page.locator(
+                '.x07 input:not([aria-label="Native validation counts"])'
+            ).first
             upload.set_input_files(f)
             see("Which flows were unfamiliar?")
 

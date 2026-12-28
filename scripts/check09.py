@@ -72,12 +72,32 @@ def exercise():
             == {"alert", "retries", "one_way", "other"},
             "review priorities",
         )
+        capture.flows.clear()
+        capture.buffered = 0
+        actor = Detector(live=True)
+        for i in range(20):
+            frame(i + 20, "203.0.113." + str(i + 1), 17)
+        for i, window in enumerate(capture.flows.values()):
+            flow = Flow(
+                **capture.summarize(window, "idle"), uid="v11-udp-check-" + str(i)
+            )
+            result = store.ingest("live", flow, actor)
+            require(bool(result["case_id"]) == (i == 19), "UDP fan-out")
+        require(
+            desk(store.db, 1700000060)["alert_scope"]["total"] == 2,
+            "full-hour findings",
+        )
+        store.review(flow.uid, "threat", 0, "analyst")
+        require(
+            desk(store.db, 1700000060)["rule_reviews"]["threat"]["alerts"] == 1,
+            "rule review without AI",
+        )
     finally:
         capture.flows.clear()
         capture.buffered = 0
         store.db.dispose()
     print(
-        "[PASS] Local sensor check (synthetic TCP and UDP, watch rule, duplicate handling and review desk)"
+        "[PASS] Local sensor check (synthetic TCP and UDP spread, watch rule, duplicate handling and rule review)"
     )
 
 

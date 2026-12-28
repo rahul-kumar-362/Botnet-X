@@ -94,6 +94,7 @@ export type Rhythms = {
   rows: Pattern[];
 };
 export type EventRow = {
+  reviewable?: boolean;
   forward_packets?: number;
   reverse_packets?: number;
   duration_s?: number;

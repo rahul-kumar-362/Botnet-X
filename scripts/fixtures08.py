@@ -76,3 +76,11 @@ if __name__ == "__main__":
             )
             + ";\n"
         )
+
+    Path("web/src/release11.ts").write_text(
+        "export const behaviour = "
+        + json.dumps(
+            json.loads(Path("lab11/results.json").read_text()), separators=(",", ":")
+        )
+        + ";\n"
+    )

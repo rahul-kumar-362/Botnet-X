@@ -48,7 +48,7 @@ class LivePolicyTests(unittest.TestCase):
         ]
         events = [detector.score(row) for row in observations]
         self.assertTrue(all(not e["alert"] for e in events))
-        self.assertTrue(all(e["policy"] == "capture-v2" for e in events))
+        self.assertTrue(all(e["policy"] == "capture-v3" for e in events))
 
     def test_failed_connections_separate_distinct_ports_and_hosts(self):
         detector = Detector(live=True)

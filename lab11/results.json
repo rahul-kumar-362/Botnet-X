@@ -1,0 +1,216 @@
+{
+  "deployment": "deterministic review alerts",
+  "format": "bx11-behaviour-v1",
+  "scenarios": {
+    "home-4.txt": {
+      "TCP_negative": 142,
+      "UDP_negative": 310,
+      "excluded": 0,
+      "positive_host_minutes": 0,
+      "positive_host_minutes_with_flagged_positive": 0
+    },
+    "home-5.txt": {
+      "TCP_negative": 480,
+      "UDP_negative": 718,
+      "excluded": 176,
+      "positive_host_minutes": 0,
+      "positive_host_minutes_with_flagged_positive": 0
+    },
+    "home-7.txt": {
+      "TCP_negative": 1,
+      "UDP_negative": 17,
+      "excluded": 112,
+      "positive_host_minutes": 0,
+      "positive_host_minutes_with_flagged_positive": 0
+    },
+    "iot-1-1.txt": {
+      "TCP_negative": 1306,
+      "TCP_positive": 15803,
+      "TCP_positive_flagged": 12879,
+      "UDP_negative": 10593,
+      "UDP_positive": 1,
+      "excluded": 722,
+      "positive_host_minutes": 177,
+      "positive_host_minutes_with_flagged_positive": 175
+    },
+    "iot-17-1.txt": {
+      "TCP_negative": 8,
+      "TCP_negative_flagged": 5,
+      "TCP_positive": 28149,
+      "TCP_positive_flagged": 28100,
+      "UDP_negative": 5,
+      "excluded": 0,
+      "positive_host_minutes": 2,
+      "positive_host_minutes_with_flagged_positive": 2
+    },
+    "iot-20-1.txt": {
+      "TCP_positive": 16,
+      "UDP_negative": 3192,
+      "excluded": 1,
+      "positive_host_minutes": 6,
+      "positive_host_minutes_with_flagged_positive": 0
+    },
+    "iot-21-1.txt": {
+      "TCP_negative": 1,
+      "TCP_positive": 14,
+      "UDP_negative": 3270,
+      "excluded": 1,
+      "positive_host_minutes": 6,
+      "positive_host_minutes_with_flagged_positive": 0
+    },
+    "iot-3-1.txt": {
+      "TCP_negative": 663,
+      "TCP_negative_flagged": 519,
+      "TCP_positive": 25621,
+      "TCP_positive_flagged": 20398,
+      "UDP_negative": 330,
+      "excluded": 365,
+      "positive_host_minutes": 363,
+      "positive_host_minutes_with_flagged_positive": 188
+    },
+    "iot-33-1.txt": {
+      "TCP_negative": 721,
+      "TCP_negative_flagged": 711,
+      "TCP_positive": 28299,
+      "TCP_positive_flagged": 28260,
+      "UDP_negative": 15,
+      "excluded": 0,
+      "positive_host_minutes": 1,
+      "positive_host_minutes_with_flagged_positive": 1
+    },
+    "iot-34-1.txt": {
+      "TCP_negative": 111,
+      "TCP_positive": 6960,
+      "UDP_negative": 1812,
+      "UDP_positive": 2,
+      "excluded": 14260,
+      "positive_host_minutes": 771,
+      "positive_host_minutes_with_flagged_positive": 0
+    },
+    "iot-35-1.txt": {
+      "TCP_negative": 33156,
+      "TCP_negative_flagged": 33146,
+      "TCP_positive": 57,
+      "UDP_negative": 138,
+      "excluded": 5,
+      "positive_host_minutes": 16,
+      "positive_host_minutes_with_flagged_positive": 0
+    },
+    "iot-36-1.txt": {
+      "TCP_positive": 32004,
+      "TCP_positive_flagged": 31958,
+      "UDP_negative": 3,
+      "excluded": 1,
+      "positive_host_minutes": 5,
+      "positive_host_minutes_with_flagged_positive": 5
+    },
+    "iot-39-1.txt": {
+      "TCP_negative": 24,
+      "TCP_positive": 7027,
+      "TCP_positive_flagged": 7011,
+      "UDP_negative": 34,
+      "excluded": 0,
+      "positive_host_minutes": 3,
+      "positive_host_minutes_with_flagged_positive": 1
+    },
+    "iot-42-1.txt": {
+      "TCP_negative": 1995,
+      "TCP_positive": 6,
+      "UDP_negative": 2425,
+      "excluded": 0,
+      "positive_host_minutes": 2,
+      "positive_host_minutes_with_flagged_positive": 0
+    },
+    "iot-43-1.txt": {
+      "TCP_negative": 9216,
+      "TCP_negative_flagged": 9207,
+      "TCP_positive": 20902,
+      "TCP_positive_flagged": 20653,
+      "UDP_negative": 22,
+      "excluded": 0,
+      "positive_host_minutes": 5,
+      "positive_host_minutes_with_flagged_positive": 1
+    },
+    "iot-44-1.txt": {
+      "TCP_negative": 2,
+      "TCP_positive": 25,
+      "UDP_negative": 209,
+      "UDP_positive": 1,
+      "excluded": 0,
+      "positive_host_minutes": 6,
+      "positive_host_minutes_with_flagged_positive": 0
+    },
+    "iot-48-1.txt": {
+      "TCP_positive": 26764,
+      "TCP_positive_flagged": 26739,
+      "UDP_negative": 8,
+      "excluded": 17,
+      "positive_host_minutes": 6,
+      "positive_host_minutes_with_flagged_positive": 6
+    },
+    "iot-49-1.txt": {
+      "TCP_negative": 11,
+      "TCP_negative_flagged": 7,
+      "TCP_positive": 26568,
+      "TCP_positive_flagged": 26536,
+      "excluded": 1,
+      "positive_host_minutes": 3,
+      "positive_host_minutes_with_flagged_positive": 3
+    },
+    "iot-52-1.txt": {
+      "TCP_positive": 27021,
+      "TCP_positive_flagged": 26984,
+      "UDP_negative": 1,
+      "excluded": 0,
+      "positive_host_minutes": 3,
+      "positive_host_minutes_with_flagged_positive": 2
+    },
+    "iot-60-1.txt": {
+      "TCP_negative": 1,
+      "TCP_positive": 94,
+      "UDP_negative": 451,
+      "UDP_positive": 20,
+      "excluded": 31529,
+      "positive_host_minutes": 39,
+      "positive_host_minutes_with_flagged_positive": 0
+    },
+    "iot-7-1.txt": {
+      "TCP_negative": 1,
+      "TCP_positive": 30275,
+      "TCP_positive_flagged": 30223,
+      "UDP_negative": 85,
+      "excluded": 17,
+      "positive_host_minutes": 5,
+      "positive_host_minutes_with_flagged_positive": 4
+    },
+    "iot-8-1.txt": {
+      "TCP_positive": 8222,
+      "UDP_negative": 2179,
+      "excluded": 2,
+      "positive_host_minutes": 1372,
+      "positive_host_minutes_with_flagged_positive": 0
+    },
+    "iot-9-1.txt": {
+      "TCP_negative": 20,
+      "TCP_negative_flagged": 15,
+      "TCP_positive": 26247,
+      "TCP_positive_flagged": 26229,
+      "UDP_negative": 694,
+      "excluded": 32,
+      "positive_host_minutes": 5,
+      "positive_host_minutes_with_flagged_positive": 5
+    }
+  },
+  "source": "IoT-23 sampled connection logs",
+  "totals": {
+    "TCP_negative": 47859,
+    "TCP_negative_flagged": 43610,
+    "TCP_positive": 310074,
+    "TCP_positive_flagged": 285970,
+    "UDP_negative": 26511,
+    "UDP_positive": 24,
+    "excluded": 47241,
+    "positive_host_minutes": 2796,
+    "positive_host_minutes_with_flagged_positive": 393
+  }
+}

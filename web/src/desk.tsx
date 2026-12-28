@@ -39,6 +39,10 @@ type Lane = {
   pending: number;
 };
 type Desk = {
+  rule_reviews?: Record<
+    "expected" | "threat",
+    { total: number; alerts: number }
+  >;
   alert_scope?: { total: number; ceiling: number; outside: number };
   lanes: Lane[];
   anchor: number;
@@ -852,6 +856,23 @@ export function ReviewDesk({
         {data && (
           <>
             <Summary d={data} demo={demo} />
+            {!demo && data.rule_reviews && (
+              <details className="register10">
+                <summary>Verified rule outcomes · Current policy</summary>
+                <p>
+                  These counts include all retained analyst-verified packet
+                  observations, even without an AI model. Selected reviews
+                  cannot establish overall detection accuracy.
+                </p>
+                <p>
+                  Expected activity flagged{" "}
+                  {fmt(data.rule_reviews.expected.alerts)} /{" "}
+                  {fmt(data.rule_reviews.expected.total)} · Confirmed threats
+                  flagged {fmt(data.rule_reviews.threat.alerts)} /{" "}
+                  {fmt(data.rule_reviews.threat.total)}
+                </p>
+              </details>
+            )}
             {!demo && (
               <AlertRegister
                 key={data.anchor}

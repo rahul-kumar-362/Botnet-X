@@ -146,7 +146,7 @@ def live_state(source, flow, detector):
         keys.append(min(tracker.last_ts, key=tracker.last_ts.get))
     saved = [
         (m, k, copy(m.get(k)))
-        for m in (tracker.hist, tracker.risk, tracker.last_ts)
+        for m in (tracker.hist, tracker.udp_hist, tracker.risk, tracker.last_ts)
         for k in keys
     ]
     try:

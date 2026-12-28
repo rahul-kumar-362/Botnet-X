@@ -8,22 +8,50 @@ alone cannot establish a live attack.
 import math
 from bisect import bisect_right
 from statistics import mean, pstdev
+from collections import defaultdict, deque
+from ipaddress import ip_address
 
 from core.behaviour import DECAY_TAU, BehaviourTracker
 from core.rules import evaluate_rules
 
-CAPTURE_POLICY = "capture-v2"
+CAPTURE_POLICY = "capture-v3"
 ATTEMPT = {"responded", "refused", "unanswered"}
 FAILED = {"refused", "unanswered"}
 
 
 class CaptureTracker(BehaviourTracker):
-    """Track observed TCP connection attempts, rather than all IP pairs."""
+    """Separate bounded TCP and UDP evidence per source."""
 
-    def assess(self, src, dst, ts, flow, state, *, observed=None, details=None):
+    def __init__(self, window=90.0):
+        super().__init__(window)
+        self.udp_hist = defaultdict(lambda: deque(maxlen=1024))
+
+    def reset_host(self, ip):
+        super().reset_host(ip)
+        self.udp_hist.pop(ip, None)
+
+    def reset(self):
+        super().reset()
+        self.udp_hist.clear()
+
+    def assess(
+        self,
+        src,
+        dst,
+        ts,
+        flow,
+        state,
+        *,
+        observed=None,
+        details=None,
+        proto="TCP",
+        gap=False,
+    ):
         if src not in self.hist and len(self.hist) >= 4096:
             self.reset_host(min(self.last_ts, key=self.last_ts.get))
-        h = self.hist[src]
+        tcp = self.hist[src]
+        udp = self.udp_hist[src] if proto == "UDP" else self.udp_hist.get(src)
+        h = udp if proto == "UDP" else tcp
         port = int(flow["dst_port"])
         # Expiry and batching can deliver an older observation after a reply.
         # Order attempts by capture time, without reversing the decay clock.
@@ -31,7 +59,25 @@ class CaptureTracker(BehaviourTracker):
         details = {} if details is None else details
         while h and ts - h[0][0] > self.window:
             h.popleft()
-        if state in ATTEMPT and ts - observed <= self.window:
+        if gap:
+            # Previous missing replies may reflect collection loss. Rebuild the host history.
+            tcp.clear()
+            if udp is not None:
+                udp.clear()
+        eligible = state in ATTEMPT and proto == "TCP"
+        if proto == "UDP" and state == "datagram" and flow.get("fwd_pkts", 0) > 0:
+            addr = ip_address(dst)
+            if addr.version == 4 and not (
+                addr.is_multicast
+                or addr.is_loopback
+                or addr.is_unspecified
+                or addr.is_link_local
+                or int(addr) == 0xFFFFFFFF
+                or not port
+            ):
+                state = "udp_reply" if flow.get("bwd_pkts", 0) > 0 else "udp_oneway"
+                eligible = True
+        if eligible and not gap and ts - observed <= self.window:
             entry = (
                 observed,
                 dst,
@@ -52,9 +98,15 @@ class CaptureTracker(BehaviourTracker):
         flags, reasons, context = [], [], []
         # New connection attempts only; a later response supersedes a failure
         # to the same peer/service for the distinct-endpoint ratio.
-        attempts = {(d, p): s for _, d, p, s, _ in h}
+        attempts = (
+            {(d, p): s for _, d, p, s, _ in h}
+            if proto == "TCP" and state in FAILED and not gap
+            else {}
+        )
         if (
-            state in FAILED
+            not gap
+            and proto == "TCP"
+            and state in FAILED
             and ts - observed <= self.window
             and attempts.get((dst, port)) in FAILED
         ):
@@ -84,14 +136,53 @@ class CaptureTracker(BehaviourTracker):
                         f"attempts across {description} within 90 seconds. "
                         "Capture loss can also resemble failed connections."
                     )
+        if not gap and state == "udp_oneway" and ts - observed <= self.window:
+            udp = {(d, p): s for _, d, p, s, _ in h if s in ("udp_oneway", "udp_reply")}
+            if udp.get((dst, port)) == "udp_oneway":
+                for subset, threshold, key, description in (
+                    (
+                        {d: s for (d, p), s in udp.items() if p == port},
+                        20,
+                        "udp_fanout",
+                        "distinct hosts on one UDP port",
+                    ),
+                    (
+                        {p: s for (d, p), s in udp.items() if d == dst},
+                        24,
+                        "udp_sweep",
+                        "distinct UDP ports on one host",
+                    ),
+                ):
+                    one = sum(s == "udp_oneway" for s in subset.values())
+                    if one >= threshold and one * 5 >= 4 * len(subset):
+                        flags.append(key)
+                        details[key] = dict(
+                            unique=len(subset), one_way=one, reverse=len(subset) - one
+                        )
+                        reasons.append(
+                            f"{one}/{len(subset)} {description} had no observed reverse packets within 90 seconds."
+                        )
+                        context.append(
+                            "UDP has no handshake. This is unusual connection spread, not proof of malware. Inspect the local application, service and capture coverage."
+                        )
         # Successful periodic connections may be scheduled software or C2.
         # Retain the observation without converting it into an incident.
-        periodic = [
-            (t, size)
-            for t, d, p, s, size in h
-            if d == dst and p == port and s == "responded" and size > 0
-        ]
-        if state == "responded" and len(periodic) >= 4 and periodic[-1][0] == observed:
+        periodic = (
+            [
+                (t, size)
+                for t, d, p, s, size in h
+                if d == dst and p == port and s == "responded" and size > 0
+            ]
+            if not gap and proto == "TCP" and state == "responded"
+            else []
+        )
+        if (
+            not gap
+            and proto == "TCP"
+            and state == "responded"
+            and len(periodic) >= 4
+            and periodic[-1][0] == observed
+        ):
             gaps = [b[0] - a[0] for a, b in zip(periodic, periodic[1:])]
             sizes = [v for _, v in periodic]
             if mean(gaps) >= 1 and pstdev(gaps) / mean(gaps) < 0.35:

@@ -199,7 +199,9 @@ class QueueTests(unittest.TestCase):
         ):
             with tempfile.TemporaryDirectory() as folder:
                 capture.live_capture("memory", client, report_dir=Path(folder))
-                report = json.loads(next(Path(folder).glob("v08-health*.json")).read_text())
+                report = json.loads(
+                    next(Path(folder).glob("v08-health*.json")).read_text()
+                )
                 self.assertEqual(report["delivery"], "ok")
                 self.assertEqual(report["counters"]["delivered"], 20)
         self.assertEqual(len(saved), 20)
@@ -274,7 +276,10 @@ class EvidenceTests(unittest.TestCase):
             result = Detector(BUNDLE, live=True).score(flow)
         self.assertEqual(score.call_args.args[1].syn_cnt.tolist(), [240, 1])
         self.assertEqual(explain.call_args.args[1].syn_cnt.tolist(), [240])
-        self.assertEqual(result["title"], "High SYN rate")
+        self.assertEqual(result["title"], "Observed flow")
+        self.assertFalse(
+            result["alert"]
+        )  # Known capture loss invalidates missing-reply inference.
         self.assertEqual(result["first_packet_assessment"], "benign")
         self.assertTrue(result["outside_reference"])
         self.assertTrue(result["capture_gap"])

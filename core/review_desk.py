@@ -7,7 +7,7 @@ from core.store import read_view
 from core.triage import build
 from core.live import CAPTURE_POLICY
 from core.store import flows, reviews
-from core.validation import annotate, shadow_result
+from core.validation import annotate, shadow_result, rule_summary
 
 CURRENT = 5000
 PRIOR = 10000
@@ -145,6 +145,7 @@ def desk(db, now=None):
     order = (f.ts.desc(), f.id.desc())
     with db.connect() as conn:
         read_view(conn)
+        assessed = rule_summary(conn, reviews)
         total, ceiling = conn.execute(
             select(func.count(), func.max(f.id)).where(*alert_filter(now))
         ).one()
@@ -183,6 +184,7 @@ def desk(db, now=None):
         len(previous) > PRIOR,
     )
 
+    report["rule_reviews"] = assessed
     report["alert_scope"] = dict(
         total=total,
         ceiling=ceiling or 0,

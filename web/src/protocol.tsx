@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Download } from "lucide-react";
 import { report, direction } from "./release09";
 import { save } from "./data";
+import { NativeStudy } from "./native11";
 const fmt = (v: number) => v.toLocaleString("en-US");
 const ratio = (v: number | null, n: number) =>
   v === null
@@ -23,6 +24,7 @@ export function ProtocolStudy() {
     rows.reduce((n, v) => n + v.protocol[key], 0);
   return (
     <>
+      <NativeStudy />
       <div className="head7">
         <h3>Separate TCP and UDP classifiers</h3>
         <button
@@ -112,9 +114,9 @@ export function ProtocolStudy() {
             : "TCP error rates vary substantially by source"}
         </strong>
         <p>
-          These experiments cannot establish accuracy on your network. The live
-          model and incident rules stay unchanged. Distinct inputs remove
-          repeats and conflicting labels within each test source.
+          These experiments cannot establish accuracy on your network. The
+          experiments did not replace the live model or incident rules. Distinct
+          inputs remove repeats and conflicting labels within each test source.
         </p>
         <details>
           <summary>Training and calibration</summary>
