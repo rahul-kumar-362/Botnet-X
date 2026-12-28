@@ -64,3 +64,17 @@ class PostgresTest(unittest.TestCase):
         self.assertTrue(snap["states"]["unanswered"]["rows"])
         self.assertEqual(detail(store.db, saved["id"], live.ts)["uid"], live.uid)
         self.assertGreaterEqual(preview_prune(store.db, "live", time.time())[0], 1)
+
+    def test_hour_alert(self):
+        from test_live_policy import observation
+        from core.review_desk import desk, alert_page
+
+        store = Store(os.environ["BX_TEST_DATABASE_URL"])
+        self.addCleanup(store.db.dispose)
+        row = observation(1)
+        row.uid = uuid.uuid4().hex
+        row.ts = time.time() - 1
+        result = store.ingest("live", row, Detector(live=True, watch={str(row.dst)}))
+        report = desk(store.db)
+        page = alert_page(store.db, report["anchor"], report["alert_scope"]["ceiling"])
+        self.assertIn(result["id"], [r["id"] for r in page["rows"]])

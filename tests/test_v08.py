@@ -124,7 +124,7 @@ class DeskTest(unittest.TestCase):
             local_keys(keys)
         keys.write_text(json.dumps({k: k * 12 for k in validation.ROLES}))
         local_keys(keys)
-        names = "capture.py run.py web/dist/index.html scripts/monitor.py service.py launch-v09.cmd core/review_desk.py core/windows_checks.py core/session08.py core/triage.py scripts/check09.py lab09/results.json".split()
+        names = "capture.py run.py web/dist/index.html scripts/monitor.py service.py launch-v10.cmd core/review_desk.py core/windows_checks.py core/session08.py core/triage.py scripts/check09.py lab09/results.json".split()
         for name in names:
             path = self.path / name
             path.parent.mkdir(exist_ok=True, parents=True)
@@ -147,6 +147,23 @@ class DeskAPI(unittest.TestCase):
         self.ctx.setUp()
         self.client = self.ctx.client
         self.assertEqual(self.ctx.submit().status_code, 200)
+
+    def test_alert_access(self):
+        url = "/api/desk/alerts?anchor=1700000001&ceiling=100"
+        for role, code in ((None, 401), ("sensor", 403), ("viewer", 200)):
+            self.assertEqual(
+                self.client.get(url, headers=auth(role) if role else {}).status_code,
+                code,
+            )
+        for bad in (
+            "&before=-1",
+            "&anchor=nan",
+            "&anchor=inf",
+            "&ceiling=999999999999999999999",
+        ):
+            self.assertEqual(
+                self.client.get(url + bad, headers=auth("viewer")).status_code, 422
+            )
 
     def test_permissions_and_pinned_detail(self):
         self.assertEqual(self.client.get("/api/desk").status_code, 401)

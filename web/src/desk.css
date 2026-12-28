@@ -397,3 +397,34 @@ button.row8 > :first-child {
     padding: 14px;
   }
 }
+.register10 button {
+  color: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  padding: 9px 13px;
+  margin: 4px 8px 4px 0;
+}
+.register10 .alert10 {
+  display: grid;
+  grid-template-columns: 1fr 2fr 1fr auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  border-bottom: 1px solid #82939e55;
+  overflow-wrap: anywhere;
+}
+.register10 button:hover {
+  background: #14998018;
+}
+@media (max-width: 840px) {
+  .register10 .alert10 {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .register10 .alert10 svg {
+    display: none;
+  }
+}

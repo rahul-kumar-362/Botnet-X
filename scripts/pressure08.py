@@ -55,8 +55,10 @@ def trial():
                 source="live",
                 uid=uid,
                 ts=t,
+                case_id=42 if index == CURRENT else None,
                 body=dict(
                     template,
+                    alert=index == CURRENT,
                     ts=t,
                     uid=uid,
                     dst=f"198.51.100.{1 + index % 100}",
@@ -87,6 +89,17 @@ def trial():
                         report["scanned"] == CURRENT
                         and report["prior_scanned"] == PRIOR
                     )
+                    scope = report["alert_scope"]
+                    assert scope["outside"] == scope["total"] == 1
+                    alerts = client.get(
+                        "/api/desk/alerts",
+                        params={
+                            "anchor": report["anchor"],
+                            "ceiling": scope["ceiling"],
+                        },
+                        headers={"Authorization": "Bearer " + "viewer" * 12},
+                    )
+                    assert alerts.json()["rows"][0]["case_id"] == 42
                     assert sum(report["bins"]) == CURRENT
                     # Each concurrent insert joins the first group and evicts one older row.
                     groups = report["groups"]

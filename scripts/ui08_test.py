@@ -117,7 +117,22 @@ with sync_playwright() as p:
         see("Hourly snapshot")
     else:
         click("Close")
+    for i in range(10, 21):
+        row = observation(i, dst=f"198.51.100.{i}", state="unanswered").model_dump(
+            mode="json"
+        )
+        row["ts"] = time.time() - 1
+        assert page.request.post(
+            url + "api/flows/live",
+            headers={"Authorization": "Bearer " + tokens["sensor"]},
+            data=row,
+        ).ok
     click("Refresh snapshot")
+    click("View hourly alerts")
+    page.locator(".alert10").first.click()
+    see("Flow details")
+    click("Close")
+    click("Hide hourly alerts")
     click("Settings")
     see("MiB free")
     page.locator(".pair").filter(has_text="Presentation mode").get_by_role(

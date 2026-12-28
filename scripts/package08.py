@@ -7,7 +7,7 @@ from pathlib import Path
 def files():
     for name in """.gitignore .dockerignore Dockerfile compose.yaml compose.postgres.yaml bootstrap.py capture.py manage.py replay_cic.py train.py run.py service.py start.sh requirements.txt README.md START-HERE.txt examples/connections.ndjson web/index.html web/package.json web/package-lock.json web/tsconfig.json web/vite.config.ts colab/Botnet-X-v07-Data.zip colab/Botnet-X-v07-T4.ipynb colab/Botnet-X-T4.ipynb colab/CIC2017-v06.npz""".split():
         yield name, Path(name)
-    for k in "start monitor check-baseline diagnostics compare-v06 train-v06 compare-v07 train-v07 export-v07 launch-v09".split():
+    for k in "start monitor check-baseline diagnostics compare-v06 train-v06 compare-v07 train-v07 export-v07 launch-v10".split():
         yield k + ".cmd", Path(k + ".cmd")
     for folder, types in [
         ("web/src", [".tsx", ".ts", ".css"]),
@@ -18,6 +18,7 @@ def files():
         ("eval", [".py"]),
         ("tests", [".py"]),
         ("training", [".py"]),
+        ("lab10", [".py", ".json"]),
         ("lab09", [".py", ".json"]),
         ("lab08", [".py", ".json"]),
         ("lab07", [".py", ".md", ".json"]),
@@ -38,10 +39,12 @@ def files():
 
 
 def bundle(target):
-    base = "Botnet-X-v0.9.0/"
+    base = "Botnet-X-v0.10.0/"
     version = base.removeprefix("Botnet-X-v").rstrip("/")
     content = dict(files())
     for k in [
+        "docs/v10.md",
+        "lab10/results.json",
         "docs/v09.md",
         "core/triage.py",
         "scripts/check09.py",
@@ -66,13 +69,20 @@ def bundle(target):
     if (
         json.loads(Path("web/package.json").read_text())["version"] != version
         or f'VERSION = "{version}"' not in Path("core/launcher.py").read_text()
-        or f"Botnet-X {version} - launch" not in Path("launch-v09.cmd").read_text()
+        or f"Botnet-X {version} - launch" not in Path("launch-v10.cmd").read_text()
         or not any(
             version in p.read_text(encoding="utf8")
             for p in Path("web/dist/assets").glob("index-*.js")
         )
     ):
         raise ValueError("Rebuild the dashboard and check version numbers")
+    direction = json.loads(Path("lab10/results.json").read_text())
+    if (
+        direction["deployment"] is not False
+        or json.dumps(direction, separators=(",", ":"))
+        not in content["web/src/release09.ts"].read_text()
+    ):
+        raise ValueError("Check UDP study and regenerate fixtures")
     protocol = json.loads(Path("lab09/results.json").read_text())
     if (
         json.dumps(protocol, separators=(",", ":"))
@@ -87,11 +97,12 @@ def bundle(target):
         raise ValueError("Regenerate the study and desk fixtures")
     for built in (content["Preview.html"], *Path("web/dist/assets").glob("index-*.js")):
         if (
-            "bx09-protocol-v1" not in built.read_text(encoding="utf8")
+            "bx10-direction-v1" not in built.read_text(encoding="utf8")
+            or "bx09-protocol-v1" not in built.read_text(encoding="utf8")
             or "bx08-transfer-v1" not in built.read_text(encoding="utf8")
             or "bx08-desk-counts" not in built.read_text(encoding="utf8")
         ):
-            raise ValueError("Rebuild the 0.9 dashboard")
+            raise ValueError("Rebuild the 0.10 dashboard")
     run = json.loads(Path("shadow-v07/report.json").read_text())
     validation = json.loads(Path("assets07/validation.json").read_text())
     if any(h != validation["sha256"][k] for k, h in run["files"].items()):
@@ -182,4 +193,4 @@ def bundle(target):
 
 
 if __name__ == "__main__":
-    bundle(Path("research-runs/Botnet-X-v0.9.0.zip"))
+    bundle(Path("research-runs/Botnet-X-v0.10.0.zip"))

@@ -1,11 +1,11 @@
-BOTNET-X 0.9.0   |   WINDOWS LOCAL PILOT
+BOTNET-X 0.10.0   |   WINDOWS LOCAL PILOT
 =========================================
 
 First, extract the entire ZIP to a separate folder. Keep your old installation.
 Double-click Preview.html to try Review desk with example records. The preview
-does not connect to your network. The full console opens from launch-v09.cmd.
+does not connect to your network. The full console opens from launch-v10.cmd.
 
-If you already use v0.7, v0.8.0 or v0.8.1
+If you already use v0.7, v0.8 or v0.9
 -------------------------------
 
 1. Locate the ORIGINAL folder with monitor.cmd, .venv, data and models.
@@ -17,11 +17,11 @@ If you already use v0.7, v0.8.0 or v0.8.1
    for its final delivery report, then press Ctrl+C in the server window.
    Closing a browser tab alone leaves the server running.
 
-3. In File Explorer drag the ORIGINAL Botnet-X folder onto launch-v09.cmd
+3. In File Explorer drag the ORIGINAL Botnet-X folder onto launch-v10.cmd
    in the NEW folder. Alternatively, open PowerShell in the new folder
    and use the following command if this is your original installation path.
 
-   .\launch-v09.cmd "C:\PROJECT BOTNET-X\Botnet-X"
+   .\launch-v10.cmd "C:\PROJECT BOTNET-X\Botnet-X"
 
    Confirm the original folder shown is yours before pressing Y. The new
    launcher checks the release, environment, keys, model reference, available
@@ -41,8 +41,9 @@ If you already use v0.7, v0.8.0 or v0.8.1
    to reload. Click Demo mode, enter the analyst value from the ORIGINAL
    data\access.json and choose Live sensor. Never send that file or key.
 
-5. Verify Settings shows 0.9.0 and Collector health is Running in Overview.
-   Open Review desk > Review by pattern. Check rule alerts first.
+5. Verify Settings shows 0.10.0 and Collector health is Running in Overview.
+   Open Review desk. Choose View hourly alerts when alerts are present.
+   Inspect the evidence, then check Review by pattern.
    Choose Repeated unanswered TCP if present. Click a related retry set
    to view each destination and the previous and latest five-minute counts.
    Use Show all groups to return. Check the UDP directions separately.
@@ -75,4 +76,4 @@ compare-v07.cmd. Match the full timestamped filename under Collector health.
 This release adds investigation and reliability tools. Your active model and
 live rules stay in place. Quarantine is simulated. Operate on one trusted
 computer. A model suggestion alone cannot confirm an infection.
-See docs\v09.md for scope, tests, limitations and next validation steps.
+See docs\v10.md for scope, tests, limitations and next validation steps.

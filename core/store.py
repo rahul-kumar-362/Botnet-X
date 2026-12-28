@@ -1,6 +1,8 @@
 """Single-writer incident store. SQLite for one machine, PostgreSQL for persistent installs."""
 
 import time
+from contextlib import contextmanager
+from copy import copy
 from threading import RLock
 
 from sqlalchemy import (
@@ -120,6 +122,45 @@ class Conflict(Exception):
     pass
 
 
+def read_view(c):
+    """Pin multi-query reports to one committed view, including SQLite legacy mode."""
+    if c.dialect.name == "postgresql":
+        c.execution_options(isolation_level="REPEATABLE READ")
+    elif (
+        c.dialect.name == "sqlite" and not c.connection.driver_connection.in_transaction
+    ):
+        c.exec_driver_sql("BEGIN")
+
+
+@contextmanager
+def live_state(source, flow, detector):
+    """Undo live rule state on failed SQL or commit. Caller holds the writer lock."""
+    if source != "live" or not getattr(detector, "live", False):
+        yield
+        return
+    tracker = detector.capture_tracker
+    clock = detector.clock
+    src = str(flow.src)
+    keys = [src]
+    if src not in tracker.hist and len(tracker.hist) >= 4096:
+        keys.append(min(tracker.last_ts, key=tracker.last_ts.get))
+    saved = [
+        (m, k, copy(m.get(k)))
+        for m in (tracker.hist, tracker.risk, tracker.last_ts)
+        for k in keys
+    ]
+    try:
+        yield
+    except BaseException:
+        detector.clock = clock
+        for m, k, value in saved:
+            if value is None:
+                m.pop(k, None)
+            else:
+                m[k] = value
+        raise
+
+
 class Store:
     def __init__(self, url):
         self.db = create_engine(url, pool_pre_ping=True)
@@ -134,7 +175,7 @@ class Store:
         metadata.create_all(self.db)
 
     def ingest(self, source, flow, detector):
-        with self.lock, self.db.begin() as c:
+        with self.lock, live_state(source, flow, detector), self.db.begin() as c:
             prev = c.execute(
                 select(flows.c.id, flows.c.case_id).where(
                     flows.c.source == source, flows.c.uid == flow.uid
@@ -348,9 +389,17 @@ class Store:
         if source == "live":
             self.expire_plans()
         with self.db.connect() as c:
-            end = c.scalar(select(func.max(flows.c.ts)).where(flows.c.source == source))
-            anchor = time.time() if source == "live" else end or time.time()
-            where = (flows.c.source == source, flows.c.ts >= anchor - 3600)
+            read_view(c)
+            now = time.time()
+            latest = select(func.max(flows.c.ts)).where(flows.c.source == source)
+            if source == "live":
+                latest = latest.where(flows.c.ts <= now)
+            end = c.scalar(latest)
+            anchor = now if source == "live" else end or now
+            where = (
+                flows.c.source == source,
+                flows.c.ts.between(anchor - 3600, anchor),
+            )
             items = [
                 dict(x.body, case_id=x.case_id)
                 for x in c.execute(

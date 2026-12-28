@@ -67,3 +67,12 @@ if __name__ == "__main__":
     Path("web/src/release09.ts").write_text(
         "export const report = " + json.dumps(protocol, separators=(",", ":")) + ";\n"
     )
+    with Path("web/src/release09.ts").open("a") as out:
+        out.write(
+            "export const direction = "
+            + json.dumps(
+                json.loads(Path("lab10/results.json").read_text()),
+                separators=(",", ":"),
+            )
+            + ";\n"
+        )

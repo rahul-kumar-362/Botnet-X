@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Download } from "lucide-react";
-import { report } from "./release09";
+import { report, direction } from "./release09";
 import { save } from "./data";
 const fmt = (v: number) => v.toLocaleString("en-US");
 const ratio = (v: number | null, n: number) =>
@@ -131,6 +131,52 @@ export function ProtocolStudy() {
             </p>
           ))}
         </details>
+        {transport === "UDP" && (
+          <details>
+            <summary>v0.10 UDP direction study · Offline only</summary>
+            <p>
+              Each model trained on one source and was tested on the other. The
+              second model adds packet and byte counts by direction. Different
+              filters and sources prevent direct comparison with the earlier
+              study.
+            </p>
+            <button onClick={() => save("udp-direction.json", direction)}>
+              Save UDP study
+            </button>
+            <table>
+              <thead>
+                <tr>
+                  <th>Test source</th>
+                  <th>Features</th>
+                  <th>Positives identified</th>
+                  <th>False alarms</th>
+                </tr>
+              </thead>
+              <tbody>
+                {Object.entries(direction.results).flatMap(([name, study]) =>
+                  (["baseline", "direction"] as const).map((k) => {
+                    const n = study[k][distinct ? "unique" : "eligible"];
+                    return (
+                      <tr key={name + k}>
+                        <td>{name}</td>
+                        <td>
+                          {k === "baseline" ? "Baseline" : "With direction"}
+                        </td>
+                        <td>{ratio(n.hits, n.positive)}</td>
+                        <td>{ratio(n.false_alarms, n.negative)}</td>
+                      </tr>
+                    );
+                  }),
+                )}
+              </tbody>
+            </table>
+            <p>
+              Deployment withheld. Directional features produced excessive false
+              alarms on IoT-23 and missed most positives on ToN-IoT. This test
+              leaves live rules unchanged.
+            </p>
+          </details>
+        )}
       </div>
     </>
   );

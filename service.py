@@ -12,7 +12,7 @@ from threading import Lock
 from typing import Literal
 
 import httpx
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Query, Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
@@ -23,7 +23,7 @@ from sqlalchemy import text
 from core.detector import Detector, Flow, active_bundle, indicators
 from core.launcher import VERSION, status_proof
 from core.live import CAPTURE_POLICY
-from core.review_desk import desk, observation
+from core.review_desk import alert_page, desk, observation
 from core.monitor import population_shift
 from core.pipeline import Health, HealthStore
 from core.rhythm import RhythmTracker
@@ -284,6 +284,17 @@ def create_app(db_url=None, tokens=None):
             return JSONResponse(desk(store.db))
         finally:
             desk_lock.release()
+
+    @app.get("/api/desk/alerts")
+    def list_alerts(
+        anchor: float = Query(gt=0, allow_inf_nan=False),
+        ceiling: int = Query(ge=0, le=9007199254740991),
+        before: int | None = Query(None, gt=0, le=9007199254740991),
+        actor=Depends(user),
+    ):
+        if anchor > time.time() + 5:
+            raise HTTPException(422, "Invalid snapshot time")
+        return JSONResponse(alert_page(store.db, anchor, ceiling, before))
 
     @app.get("/api/desk/flow/{fid}")
     def desk_flow(fid: int, ts: float, actor=Depends(user)):

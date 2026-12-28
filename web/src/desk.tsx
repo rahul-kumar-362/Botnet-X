@@ -39,6 +39,7 @@ type Lane = {
   pending: number;
 };
 type Desk = {
+  alert_scope?: { total: number; ceiling: number; outside: number };
   lanes: Lane[];
   anchor: number;
   scanned: number;
@@ -149,6 +150,137 @@ function Bins({ bins }: { bins: number[] }) {
     </span>
   );
 }
+type AlertPage = {
+  rows: {
+    id: number;
+    ts: number;
+    src: string;
+    dst: string;
+    proto: string;
+    port: number;
+    title: string;
+    case_id: number;
+  }[];
+  next: number | null;
+};
+function AlertRegister({
+  d,
+  token,
+  inspect,
+  locked,
+}: {
+  d: Desk;
+  token: string;
+  inspect: (m: Member) => void;
+  locked: boolean;
+}) {
+  const [page, setPage] = useState<AlertPage>();
+  const [trail, setTrail] = useState<number[]>([]);
+  const [busy, pending] = useState(false);
+  const [error, fail] = useState(false);
+  const scope = d.alert_scope;
+  if (!scope) return null;
+  async function load(path: number[]) {
+    pending(true);
+    fail(false);
+    try {
+      const q = new URLSearchParams({
+        anchor: String(d.anchor),
+        ceiling: String(d.alert_scope!.ceiling),
+      });
+      if (path.length) q.set("before", String(path[path.length - 1]));
+      const result = await api<AlertPage>("desk/alerts?" + q.toString(), token);
+      setPage(result);
+      setTrail(path);
+    } catch {
+      fail(true);
+    } finally {
+      pending(false);
+    }
+  }
+  return (
+    <div className="register10">
+      {d.limited && (
+        <p role="status">
+          Connection groups cover the latest {fmt(d.scanned)} rows.{" "}
+          <b>{fmt(scope.outside)} rule alerts outside this sample.</b>
+        </p>
+      )}
+      {scope.total > 0 && (
+        <>
+          <button
+            disabled={busy}
+            aria-expanded={!!page}
+            onClick={() => {
+              if (page) {
+                setPage(undefined);
+                fail(false);
+              } else void load([]);
+            }}
+          >
+            {busy
+              ? "Loading alerts…"
+              : page
+                ? "Hide hourly alerts"
+                : "View hourly alerts"}
+          </button>
+          {error && (
+            <p role="alert">
+              Could not load alerts. Retry or refresh the snapshot.
+            </p>
+          )}
+          {page && (
+            <section aria-label="Hourly alerts">
+              <p>
+                Latest received first · All groups · Page {trail.length + 1} of{" "}
+                {Math.ceil(scope.total / 50)}
+              </p>
+              {page.rows.map((r) => (
+                <button
+                  className="alert10"
+                  key={r.id}
+                  disabled={locked || busy}
+                  onClick={() => inspect([r.id, r.ts, "alert", "other", null])}
+                >
+                  <b>{r.title}</b>
+                  <span>
+                    {r.src} → {r.dst} · {r.proto} {r.port}
+                  </span>
+                  <span>
+                    {clock(r.ts)} · Case {r.case_id}
+                  </span>
+                  <ChevronRight size={16} />
+                </button>
+              ))}
+              {page.rows.length !==
+                Math.min(50, scope.total - trail.length * 50) && (
+                <p role="alert">
+                  Retained records changed. Refresh the snapshot.
+                </p>
+              )}
+              {trail.length > 0 && (
+                <button
+                  disabled={busy}
+                  onClick={() => void load(trail.slice(0, -1))}
+                >
+                  Previous alerts
+                </button>
+              )}
+              {page.next !== null && (
+                <button
+                  disabled={busy}
+                  onClick={() => void load([...trail, page.next!])}
+                >
+                  Next alerts
+                </button>
+              )}
+            </section>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
 function Summary({ d, demo }: { d: Desk; demo: boolean }) {
   const c = d.totals;
   return (
@@ -169,8 +301,11 @@ function Summary({ d, demo }: { d: Desk; demo: boolean }) {
       </div>
       <div>
         <small>Rule alerts</small>
-        <strong>{fmt(c.alerts)}</strong>
-        <small>{fmt(c.class)} attack-class suggestions</small>
+        <strong>{fmt(d.alert_scope?.total ?? c.alerts)}</strong>
+        <small>
+          {d.alert_scope ? "Full hour · " : ""}
+          {fmt(c.class)} model suggestions in sample
+        </small>
       </div>
       <div>
         <small>No reply seen</small>
@@ -717,6 +852,15 @@ export function ReviewDesk({
         {data && (
           <>
             <Summary d={data} demo={demo} />
+            {!demo && (
+              <AlertRegister
+                key={data.anchor}
+                d={data}
+                token={token}
+                inspect={inspect}
+                locked={loading}
+              />
+            )}
             <Breakdown
               d={data}
               onState={(k) => {

@@ -1,0 +1,80 @@
+{
+  "deployment": false,
+  "format": "bx10-direction-v1",
+  "results": {
+    "IoT-23": {
+      "baseline": {
+        "eligible": {
+          "false_alarms": 462,
+          "hits": 0,
+          "negative": 20401,
+          "positive": 24
+        },
+        "threshold": 0.9439825708396262,
+        "unique": {
+          "false_alarms": 262,
+          "hits": 0,
+          "negative": 14465,
+          "positive": 23
+        }
+      },
+      "calibration": 1439,
+      "direction": {
+        "eligible": {
+          "false_alarms": 16139,
+          "hits": 16,
+          "negative": 20401,
+          "positive": 24
+        },
+        "threshold": 0.33379697127052804,
+        "unique": {
+          "false_alarms": 11324,
+          "hits": 15,
+          "negative": 14465,
+          "positive": 23
+        }
+      },
+      "excluded": 6247,
+      "fit": 10077,
+      "positive_fit": 4145,
+      "train_source": "ToN-IoT"
+    },
+    "ToN-IoT": {
+      "baseline": {
+        "eligible": {
+          "false_alarms": 433,
+          "hits": 128,
+          "negative": 9917,
+          "positive": 7031
+        },
+        "threshold": 0.0001618342737217686,
+        "unique": {
+          "false_alarms": 345,
+          "hits": 24,
+          "negative": 7320,
+          "positive": 5045
+        }
+      },
+      "calibration": 2967,
+      "direction": {
+        "eligible": {
+          "false_alarms": 0,
+          "hits": 11,
+          "negative": 9917,
+          "positive": 7031
+        },
+        "threshold": 0.0001618342736909203,
+        "unique": {
+          "false_alarms": 0,
+          "hits": 9,
+          "negative": 7320,
+          "positive": 5045
+        }
+      },
+      "excluded": 20150,
+      "fit": 11705,
+      "positive_fit": 18,
+      "train_source": "IoT-23"
+    }
+  }
+}

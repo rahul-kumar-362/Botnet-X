@@ -1085,6 +1085,14 @@ function App() {
                   " Diagnostic file write failed. Check disk space."}
               </div>
             )}
+          {stale && health?.phase === "running" && !health.stale && (
+            <div role="status" className="warning">
+              <Radio />
+              Sensor heartbeat received. No recent flows in the last two
+              minutes. If traffic is expected, check the selected adapter and
+              collector counters.
+            </div>
+          )}
           {source === "live" && stale && !health && (
             <div className="warning">
               <Radio />
@@ -1180,7 +1188,7 @@ function App() {
               <ChevronRight size={18} />
             </button>
           )}
-          {source !== "demo" && data.server_version !== "0.9.0" && (
+          {source !== "demo" && data.server_version !== "0.10.0" && (
             <div className="warning">
               This dashboard and its server are different versions. Check the
               installation before reviewing responses.
@@ -1769,7 +1777,7 @@ function App() {
             <section className="panel pad">
               <h2>Workspace settings</h2>
               <div className="pair">
-                Console version<b>0.9.0 · Local pilot</b>
+                Console version<b>0.10.0 · Local pilot</b>
               </div>
               {source !== "demo" && (
                 <div className="pair">

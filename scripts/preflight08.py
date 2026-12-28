@@ -34,7 +34,7 @@ def verify(folder):
         "run.py",
         "web/dist/index.html",
         "service.py",
-        "launch-v09.cmd",
+        "launch-v10.cmd",
         "core/review_desk.py",
         "core/windows_checks.py",
         "core/session08.py",
@@ -95,7 +95,7 @@ def main():
         raise ValueError(
             "Use the Python 3.12 environment from your original installation."
         )
-    print("Checking the v0.9 release...")
+    print("Checking the v0.10 release...")
     print(verify(APP), "files match the packaged checksums.")
     missing = [
         k

@@ -2,7 +2,8 @@
 
 from collections import Counter
 import time
-from sqlalchemy import select
+from sqlalchemy import select, func
+from core.store import read_view
 from core.triage import build
 from core.live import CAPTURE_POLICY
 from core.store import flows, reviews
@@ -143,14 +144,10 @@ def desk(db, now=None):
     f = flows.c
     order = (f.ts.desc(), f.id.desc())
     with db.connect() as conn:
-        # Both time ranges must describe the same committed view during ingest.
-        if conn.dialect.name == "postgresql":
-            conn.execution_options(isolation_level="REPEATABLE READ")
-        elif (
-            conn.dialect.name == "sqlite"
-            and not conn.connection.driver_connection.in_transaction
-        ):
-            conn.exec_driver_sql("BEGIN")
+        read_view(conn)
+        total, ceiling = conn.execute(
+            select(func.count(), func.max(f.id)).where(*alert_filter(now))
+        ).one()
         current = conn.execute(
             select(f.id, f.body, reviews.c.label)
             .select_from(flows.outerjoin(reviews, f.uid == reviews.c.uid))
@@ -178,12 +175,53 @@ def desk(db, now=None):
             .mappings()
             .all()
         )
-    return group(
+    report = group(
         current[:CURRENT],
         previous[:PRIOR],
         now,
         len(current) > CURRENT,
         len(previous) > PRIOR,
+    )
+
+    report["alert_scope"] = dict(
+        total=total,
+        ceiling=ceiling or 0,
+        outside=max(0, total - report["totals"].get("alerts", 0)),
+    )
+    return report
+
+
+def alert_filter(anchor):
+    f = flows.c
+    return (
+        f.source == "live",
+        f.ts.between(anchor - WINDOW, anchor),
+        f.case_id.is_not(None),
+        f.body["policy"].as_string() == CAPTURE_POLICY,
+    )
+
+
+def alert_page(db, anchor, ceiling, before=None):
+    """Keyset paging by commit ID. Late arrivals wait for snapshot refresh."""
+    f = flows.c
+    query = select(f.id, f.ts, f.body, f.case_id).where(
+        *alert_filter(anchor), f.id <= ceiling
+    )
+    if before is not None:
+        query = query.where(f.id < before)
+    with db.connect() as c:
+        page = c.execute(query.order_by(f.id.desc()).limit(51)).all()
+    return dict(
+        rows=[
+            dict(
+                id=r.id,
+                ts=r.ts,
+                case_id=r.case_id,
+                **{k: r.body.get(k) for k in ("src", "dst", "port", "proto", "title")},
+            )
+            for r in page[:50]
+        ],
+        next=page[49].id if len(page) > 50 else None,
     )
 
 

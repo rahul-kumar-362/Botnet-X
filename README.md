@@ -2,13 +2,15 @@
 
 A local network monitoring and incident review console. Open a flagged connection, inspect the evidence, compare activity across IP endpoints and record a decision. The browser starts with sample data. You choose when to connect to a private workspace.
 
-**0.9.0 · Local pilot.** Rules raise live incidents. AI runs in shadow mode. Quarantine is simulated. Keep the service on loopback.
+**0.10.0 · Local pilot.** Rules raise live incidents. AI runs in shadow mode. Quarantine is simulated. Keep the service on loopback.
+
+[Read the v0.10 guide](docs/v10.md) for hourly alerts, write recovery, and the offline UDP study.
 
 [Read the v0.9 guide](docs/v09.md) for the sensor self-test, grouped retries, UDP direction, capture limitations and results of the new offline protocol study.
 
-## Upgrade from 0.7, 0.8.0 or 0.8.1 on Windows
+## Upgrade from 0.7, 0.8 or 0.9 on Windows
 
-[Follow these steps](START-HERE.txt). Extract the release separately, stop the old collector and server, then drag the original installation folder onto **launch-v09.cmd**. Check the location and accept the backup. Your original environment, model, keys and database stay in that installation. Ordinary monitoring and reviews continue to write records there.
+[Follow these steps](START-HERE.txt). Extract the release separately, stop the old collector and server, then drag the original installation folder onto **launch-v10.cmd**. Check the location and accept the backup. Your original environment, model, keys and database stay in that installation. Ordinary monitoring and reviews continue to write records there.
 
 The Windows launcher checks exclusive collector access and local TCP app lookup before capture. After a normal stop, check the delivery summary in the original data folder. The [session report guide](docs/v08.md#session-reports) explains the three possible results.
 
@@ -32,7 +34,7 @@ First launch downloads dependencies, builds the UI and creates local role keys. 
 
 After initial setup, check that a collector is not already running. With Npcap installed, open **monitor.cmd**. Choose the number beside an authorized network adapter. Press Y to include the local Windows executable name when a TCP socket can be matched, or press Enter to skip app lookup. At the separate diagnostics prompt, press Y only if you want a private local sample of up to 2,000 flow summaries. Press Enter to skip. The launcher uses the existing Python environment and built UI. After a source update, use **start.cmd** once to build the UI unless the update already includes a matching web/dist.
 
-Open the private **Live sensor** workspace using the analyst key from `data/access.json`. Keep this key private. The console and collector run in separate windows. To stop, press Ctrl+C in the collector window and wait for its final delivery report. Then stop the server with Ctrl+C. Keep both running while you review live traffic. If only the collector was stopped, open monitor.cmd again. It can offer to reuse a verified, idle 0.9 console. See [recovery and simulation limits](docs/operations.md#collector-recovery).
+Open the private **Live sensor** workspace using the analyst key from `data/access.json`. Keep this key private. The console and collector run in separate windows. To stop, press Ctrl+C in the collector window and wait for its final delivery report. Then stop the server with Ctrl+C. Keep both running while you review live traffic. If only the collector was stopped, open monitor.cmd again. It can offer to reuse a verified, idle 0.10 console. See [recovery and simulation limits](docs/operations.md#collector-recovery).
 
 | Where | What you can check |
 | --- | --- |
