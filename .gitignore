@@ -43,3 +43,14 @@ v07-comparison-*.json
 /published/
 /rebuilt/
 /kit/
+
+# Local release and diagnostic exports
+/Botnet-X-*.zip
+/Preview.html
+/SHA256SUMS.txt
+*.jsonl
+*.ndjson
+!examples/connections.ndjson
+access.json
+*.pem
+*.key

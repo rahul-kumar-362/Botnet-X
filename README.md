@@ -10,6 +10,12 @@ A local network monitoring and incident review console. Open a flagged connectio
 
 [Read the v0.9 guide](docs/v09.md) for the sensor self-test, grouped retries, UDP direction, capture limitations and results of the new offline protocol study.
 
+## Using this GitHub checkout
+
+[Browse the release history, lessons and diffs](docs/history.md) · [Build and test from source](docs/development.md)
+
+For a fresh clone, follow **Fresh installation** below. On Windows run `start.cmd` first. The upgrade launcher, Preview.html and pre-trained research bundles are packaged ZIP features. A GitHub source download omits those generated files. The dashboard can run with sample data and the local sensor supports rule-only monitoring.
+
 ## Upgrade from 0.7 through 0.10 on Windows
 
 [Follow these steps](START-HERE.txt). Extract the release separately, stop the old collector and server, then drag the original installation folder onto **launch-v11.cmd**. Check the location and accept the backup. Your original environment, model, keys and database stay in that installation. Ordinary monitoring and reviews continue to write records there.
