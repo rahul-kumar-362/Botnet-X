@@ -2,15 +2,13 @@
 
 A local network monitoring and incident review console. Open a flagged connection, inspect the evidence, compare activity across IP endpoints and record a decision. The browser starts with sample data. You choose when to connect to a private workspace.
 
-**0.6.0 · Local preview · Paired model evaluation**. Live rules remain in control. Quarantine remains a simulation. Keep the service on loopback.
+**0.7.0 · Local preview · Offline candidate evaluation**. Live rules stay in control. Quarantine is simulated. Keep the service on loopback.
 
-## Upgrading from 0.5 on Windows
+## Upgrading from 0.6 on Windows
 
-Read [START-HERE.txt](START-HERE.txt) for the exact sequence. Extract the complete release separately. Drag the existing installation directory onto the new **compare-v06.cmd** to compare three frozen models on a saved diagnostic. You can leave both monitoring windows open. The packaged models were trained on CPU. The optional **colab/Botnet-X-T4.ipynb** trains on a T4 with just the supplied numeric CIC sample. Only the release archive contains prepared data, models and the compiled interface. A source checkout can [rebuild the experiment](docs/v06.md).
+Read [START-HERE.txt](START-HERE.txt). Extract this release to its own directory. You can immediately open **Preview.html → Model lab**. Run **compare-v07.cmd** on a saved diagnostic or launch the new console with **launch-v07.cmd** after stopping both old monitoring processes. Both commands accept the existing installation directory containing monitor.cmd and .venv. Keep your original environment, keys and active model in that directory.
 
-When ready to pause capture, stop the collector first, wait for final delivery, then stop the server. Back up the existing installation. Merge the release contents into the original folder and keep **data**, **models**, **.venv** and your CSVs. Start **monitor.cmd** once. Confirm **Settings → 0.6.0** and recent delivery in **Overview → Collector health**. In the connected workspace, **Model lab → Offline model comparison** opens aggregate training or comparison reports entirely in your browser.
-
-**diagnostics.cmd** still analyzes the active model. **compare-v06.cmd** runs the three offline candidates independently. Neither changes the model, rule thresholds, incidents or collector state. See [results and limitations](docs/v06.md).
+The [0.7 guide](docs/v07.md) explains the held-out results, known weaknesses, data provenance, export and optional Colab run. The older [v0.6 experiments](docs/v06.md) remain available in the connected Model lab. The offline candidates do not trigger incidents. Use diagnostics.cmd for the active model.
 
 ## Start here
 
@@ -28,7 +26,7 @@ First launch downloads dependencies, builds the UI and creates local role keys. 
 
 After initial setup, check that a collector is not already running. With Npcap installed, open **monitor.cmd**. Choose the number beside an authorized network adapter. Press Y to include the local Windows executable name when a TCP socket can be matched, or press Enter to skip app lookup. At the separate diagnostics prompt, press Y only if you want a private local sample of up to 2,000 flow summaries. Press Enter to skip. The launcher uses the existing Python environment and built UI. After a source update, use **start.cmd** once to build the UI unless the update already includes a matching web/dist.
 
-Open the private **Live sensor** workspace using the analyst key from `data/access.json`. Keep this key private. The console and collector run in separate windows. To stop, press Ctrl+C in the collector window and wait for its final delivery report. Then stop the server with Ctrl+C. Keep both running while you review live traffic. If only the collector was stopped, open monitor.cmd again. It can offer to reuse a verified, idle 0.6 console. See [recovery and simulation limits](docs/operations.md#collector-recovery).
+Open the private **Live sensor** workspace using the analyst key from `data/access.json`. Keep this key private. The console and collector run in separate windows. To stop, press Ctrl+C in the collector window and wait for its final delivery report. Then stop the server with Ctrl+C. Keep both running while you review live traffic. If only the collector was stopped, open monitor.cmd again. It can offer to reuse a verified, idle 0.7 console. See [recovery and simulation limits](docs/operations.md#collector-recovery).
 
 | Where | What you can check |
 | --- | --- |

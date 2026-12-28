@@ -70,7 +70,7 @@ def counts(cats):
     }
 
 
-def evaluate(b, x, y, ids):
+def evaluate(b, x, y, ids, families=dataset.LABELS):
     known = ids["known"]
     truth = y[known]
     cats, cls, raw = score(b, x.iloc[known])
@@ -111,7 +111,7 @@ def evaluate(b, x, y, ids):
     outputs = score(b, x.iloc[novel])[0]
     gate["unseen"] = counts(outputs)
     gate["unseen_by_family"] = {
-        dataset.LABELS[i]: counts(outputs[labels == i]) for i in np.unique(labels)
+        families[i]: counts(outputs[labels == i]) for i in np.unique(labels)
     }
     return {"classifier": metrics, "gate": gate}
 

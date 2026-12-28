@@ -1,0 +1,61 @@
+{
+  "classes": {
+    "BENIGN": {
+      "synthetic": 204018,
+      "synthetic_duration_p50": 0.08282206542346571,
+      "train": 413725,
+      "train_duration_p50": 0.095408
+    },
+    "Bot": {
+      "synthetic": 236,
+      "synthetic_duration_p50": 0.08091848026942014,
+      "train": 442,
+      "train_duration_p50": 0.0784145
+    },
+    "DDoS": {
+      "synthetic": 29491,
+      "synthetic_duration_p50": 6.628549215229669,
+      "train": 57086,
+      "train_duration_p50": 6.556813999999999
+    },
+    "DoS GoldenEye": {
+      "synthetic": 2297,
+      "synthetic_duration_p50": 14.54507542516923,
+      "train": 4540,
+      "train_duration_p50": 15.748714499999998
+    },
+    "DoS Hulk": {
+      "synthetic": 48947,
+      "synthetic_duration_p50": 0.16013336942622755,
+      "train": 95081,
+      "train_duration_p50": 0.162004
+    },
+    "FTP-Patator": {
+      "synthetic": 1252,
+      "synthetic_duration_p50": 8.987609539261799,
+      "train": 2383,
+      "train_duration_p50": 9.009865
+    },
+    "PortScan": {
+      "synthetic": 12840,
+      "synthetic_duration_p50": 0.001,
+      "train": 24966,
+      "train_duration_p50": 0.001
+    },
+    "SSH-Patator": {
+      "synthetic": 919,
+      "synthetic_duration_p50": 12.218603120133404,
+      "train": 1777,
+      "train_duration_p50": 12.191915
+    }
+  },
+  "eligible": 600000,
+  "method": "time scaling. Family tags inherited as proxies. Correlated variants of real observations.",
+  "range": [
+    0.8,
+    1.25
+  ],
+  "seed": 707,
+  "source": "real.npz / part 0 only",
+  "unique_parents": 300000
+}

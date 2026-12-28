@@ -1,0 +1,19 @@
+{
+  "real_synthetic_matches": 0,
+  "rows": {
+    "cal": 135000,
+    "fit": 600000,
+    "known": 135000,
+    "monday": 100000,
+    "unseen": 30000
+  },
+  "sha256": {
+    "real.npz": "01ca805e1dd4109b8e85e1bc6e10b619f727bb29b4e48f128c2b661ae69a7b5b",
+    "stress.npz": "f17c60f1d21c2dbbf3f591117a9ea02c89c3122a536becb2ff02c51689aa9e30",
+    "synthetic.npz": "83a975232b9d7fb040bf615be10ba0cc320a94123f7876397eb82429d96ccea5"
+  },
+  "stress": 100000,
+  "stress_distinct": 100000,
+  "stress_train_matches": 0,
+  "synthetic": 300000
+}

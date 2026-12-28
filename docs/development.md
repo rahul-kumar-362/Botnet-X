@@ -54,3 +54,9 @@ The first release deliberately uses single-process ingestion and periodic refres
 3. Open the deployment URL shown by the completed job. Confirm the label is Demo mode. Repeat the manual workflow to refresh the published version.
 
 The workflow builds only web/dist-demo and does not start the API, publish training data or require a cloud API key. Normal commits do not republish the site.
+
+## Version 0.7
+
+Use scripts/build_colab07.py from the release root after validation to rebuild the training kit and matching notebook. Use scripts/bundle07.py to embed the checked aggregate results from assets07 and shadow-v07, then rebuild web and its standalone demo. Run scripts/package07.py for a clean archive. It will refuse to overwrite an existing release.
+
+For browser tests use two separate disposable working directories, with the release code on PYTHONPATH. In each, launch run.py --no-browser by absolute path, import examples/connections.ndjson with capture.py --zeek, and set BX_CHROME to a test Chromium executable if needed. Run scripts/ui07_test.py with BX_DISPOSABLE=1 against one fresh server and scripts/ui_test.py against another. Stop the first server before starting the second. These checks send synthetic heartbeats. Never use a real installation or credentials for them.

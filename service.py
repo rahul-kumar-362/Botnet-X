@@ -28,6 +28,7 @@ from core.rhythm import RhythmTracker
 from core.store import Conflict, Store
 from core.validation import ReviewError
 
+APP = Path(__file__).resolve().parent
 Source = Literal["live", "replay"]
 ROLES = ("admin", "analyst", "viewer", "sensor")
 
@@ -174,6 +175,61 @@ def create_app(db_url=None, tokens=None):
             collector.update(report)
         return {"ok": True}
 
+    compare_lock = Lock()
+
+    @app.post("/api/lab07/compare")
+    def compare_session(request: Request, actor=Depends(user)):
+        if (
+            actor not in ("admin", "analyst")
+            or request.client is None
+            or request.client.host not in ("127.0.0.1", "::1")
+        ):
+            raise HTTPException(403, "Local analyst access required")
+        if not compare_lock.acquire(blocking=False):
+            raise HTTPException(409, "Comparison already running")
+        try:
+            if not (APP / "lab07/compare.py").is_file():
+                raise HTTPException(409, "Use compare-v07.cmd on the sensor computer.")
+            from lab07.compare import local
+
+            info = collector.snapshot()
+            if (
+                not info
+                or info["diagnostics"] != 2000
+                or info["diagnostic_error"]
+                or not info["diagnostic_file"]
+            ):
+                raise HTTPException(
+                    409,
+                    "Wait for 2,000 saved observations or select a file with compare-v07.cmd.",
+                )
+            name = info["diagnostic_file"]
+            folder = Path("data")
+            path = folder / name
+            if (
+                folder.is_symlink()
+                or path.is_symlink()
+                or path.resolve().parent != folder.resolve()
+                or not path.is_file()
+                or path.stat().st_nlink != 1
+            ):
+                raise HTTPException(409, "The local sample is unavailable")
+            result = local(path, APP / "shadow-v07")
+            if (
+                result["profiles"]["guard"]["total"]["rows"] != 2000
+                or (collector.snapshot() or {}).get("diagnostic_file") != name
+            ):
+                raise HTTPException(
+                    409, "Session changed or sample incomplete. Try again."
+                )
+            return result
+        except (KeyError, ValueError, RuntimeError, OSError, TypeError):
+            raise HTTPException(
+                409, "Check the diagnostic and extracted model files locally."
+            ) from None
+        finally:
+            compare_lock.release()
+
     @app.post("/api/flows/{source}")
     def ingest(source: Source, flow: Flow, actor=Depends(role)):
         if actor != "sensor":
@@ -289,6 +345,6 @@ def create_app(db_url=None, tokens=None):
                 503, "Local Ollama unavailable. Check the model and service."
             )
 
-    if Path("web/dist/index.html").is_file():
-        app.mount("/", StaticFiles(directory="web/dist", html=True))
+    if (APP / "web/dist/index.html").is_file():
+        app.mount("/", StaticFiles(directory=APP / "web/dist", html=True))
     return app

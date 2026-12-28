@@ -448,7 +448,9 @@ export async function api<T>(
     },
     method: body ? "POST" : "GET",
     body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(path.endsWith("summary") ? 50000 : 10000),
+    signal: AbortSignal.timeout(
+      path.endsWith("summary") || path === "lab07/compare" ? 50000 : 10000,
+    ),
   });
   if (!r.ok)
     throw new Error(

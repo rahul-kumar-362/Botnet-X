@@ -1,0 +1,350 @@
+{
+  "features": [
+    "protocol",
+    "port",
+    "seconds",
+    "packets"
+  ],
+  "files": {
+    "cic23.csv": {
+      "labels": {
+        "BACKDOOR_MALWARE": 2,
+        "BENIGN": 259,
+        "BROWSERHIJACKING": 2,
+        "COMMANDINJECTION": 1,
+        "DDOS-ACK_FRAGMENTATION": 67,
+        "DDOS-HTTP_FLOOD": 4,
+        "DDOS-ICMP_FLOOD": 1559,
+        "DDOS-ICMP_FRAGMENTATION": 93,
+        "DDOS-PSHACK_FLOOD": 855,
+        "DDOS-RSTFINFLOOD": 875,
+        "DDOS-SLOWLORIS": 2,
+        "DDOS-SYNONYMOUSIP_FLOOD": 756,
+        "DDOS-SYN_FLOOD": 837,
+        "DDOS-TCP_FLOOD": 1037,
+        "DDOS-UDP_FLOOD": 1193,
+        "DDOS-UDP_FRAGMENTATION": 46,
+        "DICTIONARYBRUTEFORCE": 1,
+        "DNS_SPOOFING": 45,
+        "DOS-HTTP_FLOOD": 11,
+        "DOS-SYN_FLOOD": 444,
+        "DOS-TCP_FLOOD": 576,
+        "DOS-UDP_FLOOD": 702,
+        "MIRAI-GREETH_FLOOD": 215,
+        "MIRAI-GREIP_FLOOD": 149,
+        "MIRAI-UDPPLAIN": 208,
+        "MITM-ARPSPOOFING": 59,
+        "RECON-HOSTDISCOVERY": 40,
+        "RECON-OSSCAN": 20,
+        "RECON-PINGSWEEP": 1,
+        "RECON-PORTSCAN": 22,
+        "SQLINJECTION": 1,
+        "VULNERABILITYSCAN": 77,
+        "XSS": 1
+      },
+      "protocols": {
+        "0": 5,
+        "1": 1648,
+        "17": 2235,
+        "47": 362,
+        "6": 5910
+      },
+      "role": "Aggregate window protocol mix only. Excluded from model test.",
+      "rows": 10160
+    },
+    "ctu-01.txt": {
+      "known_label_in_usable": 303,
+      "rows": 30535,
+      "source": "CTU-13",
+      "usable_measurements": 29834
+    },
+    "ctu-02.txt": {
+      "known_label_in_usable": 77,
+      "rows": 30512,
+      "source": "CTU-13",
+      "usable_measurements": 29892
+    },
+    "ctu-03.txt": {
+      "known_label_in_usable": 344,
+      "rows": 30441,
+      "source": "CTU-13",
+      "usable_measurements": 29489
+    },
+    "ctu-04.txt": {
+      "known_label_in_usable": 279,
+      "rows": 30627,
+      "source": "CTU-13",
+      "usable_measurements": 29330
+    },
+    "ctu-05.txt": {
+      "known_label_in_usable": 5558,
+      "rows": 129832,
+      "source": "CTU-13",
+      "usable_measurements": 127384
+    },
+    "ctu-06.txt": {
+      "known_label_in_usable": 229,
+      "rows": 30496,
+      "source": "CTU-13",
+      "usable_measurements": 29735
+    },
+    "ctu-07.txt": {
+      "known_label_in_usable": 1731,
+      "rows": 114077,
+      "source": "CTU-13",
+      "usable_measurements": 112100
+    },
+    "ctu-08.txt": {
+      "known_label_in_usable": 540,
+      "rows": 30415,
+      "source": "CTU-13",
+      "usable_measurements": 29834
+    },
+    "ctu-09.txt": {
+      "known_label_in_usable": 178,
+      "rows": 30524,
+      "source": "CTU-13",
+      "usable_measurements": 29741
+    },
+    "ctu-10.txt": {
+      "known_label_in_usable": 219,
+      "rows": 30504,
+      "source": "CTU-13",
+      "usable_measurements": 29537
+    },
+    "ctu-11.txt": {
+      "known_label_in_usable": 641,
+      "rows": 107251,
+      "source": "CTU-13",
+      "usable_measurements": 94159
+    },
+    "ctu-12.txt": {
+      "known_label_in_usable": 828,
+      "rows": 30528,
+      "source": "CTU-13",
+      "usable_measurements": 29550
+    },
+    "ctu-13.txt": {
+      "known_label_in_usable": 297,
+      "rows": 30566,
+      "source": "CTU-13",
+      "usable_measurements": 29838
+    },
+    "home-4.txt": {
+      "known_label_in_usable": 445,
+      "rows": 452,
+      "source": "IoT-23",
+      "usable_measurements": 452
+    },
+    "home-5.txt": {
+      "known_label_in_usable": 1288,
+      "rows": 1374,
+      "source": "IoT-23",
+      "usable_measurements": 1288
+    },
+    "home-7.txt": {
+      "known_label_in_usable": 81,
+      "rows": 130,
+      "source": "IoT-23",
+      "usable_measurements": 81
+    },
+    "iot-1-1.txt": {
+      "known_label_in_usable": 27705,
+      "rows": 28425,
+      "source": "IoT-23",
+      "usable_measurements": 27705
+    },
+    "iot-17-1.txt": {
+      "known_label_in_usable": 28162,
+      "rows": 28162,
+      "source": "IoT-23",
+      "usable_measurements": 28162
+    },
+    "iot-20-1.txt": {
+      "known_label_in_usable": 3206,
+      "rows": 3209,
+      "source": "IoT-23",
+      "usable_measurements": 3209
+    },
+    "iot-21-1.txt": {
+      "known_label_in_usable": 3282,
+      "rows": 3286,
+      "source": "IoT-23",
+      "usable_measurements": 3285
+    },
+    "iot-3-1.txt": {
+      "known_label_in_usable": 26614,
+      "rows": 26979,
+      "source": "IoT-23",
+      "usable_measurements": 26614
+    },
+    "iot-33-1.txt": {
+      "known_label_in_usable": 29035,
+      "rows": 29035,
+      "source": "IoT-23",
+      "usable_measurements": 29035
+    },
+    "iot-34-1.txt": {
+      "known_label_in_usable": 8874,
+      "rows": 23145,
+      "source": "IoT-23",
+      "usable_measurements": 8885
+    },
+    "iot-35-1.txt": {
+      "known_label_in_usable": 33351,
+      "rows": 33356,
+      "source": "IoT-23",
+      "usable_measurements": 33351
+    },
+    "iot-36-1.txt": {
+      "known_label_in_usable": 32007,
+      "rows": 32008,
+      "source": "IoT-23",
+      "usable_measurements": 32007
+    },
+    "iot-39-1.txt": {
+      "known_label_in_usable": 7078,
+      "rows": 7085,
+      "source": "IoT-23",
+      "usable_measurements": 7085
+    },
+    "iot-42-1.txt": {
+      "known_label_in_usable": 4422,
+      "rows": 4426,
+      "source": "IoT-23",
+      "usable_measurements": 4426
+    },
+    "iot-43-1.txt": {
+      "known_label_in_usable": 30130,
+      "rows": 30140,
+      "source": "IoT-23",
+      "usable_measurements": 30140
+    },
+    "iot-44-1.txt": {
+      "known_label_in_usable": 226,
+      "rows": 237,
+      "source": "IoT-23",
+      "usable_measurements": 237
+    },
+    "iot-48-1.txt": {
+      "known_label_in_usable": 26772,
+      "rows": 26789,
+      "source": "IoT-23",
+      "usable_measurements": 26772
+    },
+    "iot-49-1.txt": {
+      "known_label_in_usable": 26579,
+      "rows": 26580,
+      "source": "IoT-23",
+      "usable_measurements": 26579
+    },
+    "iot-52-1.txt": {
+      "known_label_in_usable": 27015,
+      "rows": 27022,
+      "source": "IoT-23",
+      "usable_measurements": 27022
+    },
+    "iot-60-1.txt": {
+      "known_label_in_usable": 566,
+      "rows": 32095,
+      "source": "IoT-23",
+      "usable_measurements": 566
+    },
+    "iot-7-1.txt": {
+      "known_label_in_usable": 30364,
+      "rows": 30378,
+      "source": "IoT-23",
+      "usable_measurements": 30364
+    },
+    "iot-8-1.txt": {
+      "known_label_in_usable": 10403,
+      "rows": 10403,
+      "source": "IoT-23",
+      "usable_measurements": 10403
+    },
+    "iot-9-1.txt": {
+      "known_label_in_usable": 26961,
+      "rows": 26993,
+      "source": "IoT-23",
+      "usable_measurements": 26961
+    },
+    "ton.csv": {
+      "known_label_in_usable": 203591,
+      "rows": 211043,
+      "source": "ToN-IoT",
+      "usable_measurements": 203591
+    }
+  },
+  "scope": "A separate four-feature binary model learned only from corrected CIC training data. Labels and collection methods differ across sources. No v0.6 accuracy inference. Unknown CTU background excluded from scoring.",
+  "transfer": {
+    "CTU-13": {
+      "available_rows": 630423,
+      "distinct_unambiguous_inputs": {
+        "fn": 914,
+        "fp": 658,
+        "negative": 4752,
+        "positive": 964,
+        "rows": 5716,
+        "tn": 4094,
+        "tp": 50
+      },
+      "per_observation": {
+        "fn": 936,
+        "fp": 662,
+        "negative": 4903,
+        "positive": 986,
+        "rows": 5889,
+        "tn": 4241,
+        "tp": 50
+      },
+      "removed_train_matches": 5335,
+      "unscored_no_label_or_incomplete": 619199
+    },
+    "IoT-23": {
+      "available_rows": 384629,
+      "distinct_unambiguous_inputs": {
+        "fn": 23628,
+        "fp": 679,
+        "negative": 27388,
+        "positive": 23807,
+        "rows": 51195,
+        "tn": 26709,
+        "tp": 179
+      },
+      "per_observation": {
+        "fn": 39196,
+        "fp": 28067,
+        "negative": 72170,
+        "positive": 230987,
+        "rows": 303157,
+        "tn": 44103,
+        "tp": 191791
+      },
+      "removed_train_matches": 81409,
+      "unscored_no_label_or_incomplete": 63
+    },
+    "ToN-IoT": {
+      "available_rows": 203591,
+      "distinct_unambiguous_inputs": {
+        "fn": 29457,
+        "fp": 283,
+        "negative": 19355,
+        "positive": 60803,
+        "rows": 80158,
+        "tn": 19072,
+        "tp": 31346
+      },
+      "per_observation": {
+        "fn": 32089,
+        "fp": 300,
+        "negative": 26131,
+        "positive": 125941,
+        "rows": 152072,
+        "tn": 25831,
+        "tp": 93852
+      },
+      "removed_train_matches": 51519,
+      "unscored_no_label_or_incomplete": 0
+    }
+  }
+}

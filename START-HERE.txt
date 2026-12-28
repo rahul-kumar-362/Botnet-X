@@ -1,51 +1,65 @@
-BOTNET-X 0.6.0   |   Windows upgrade from 0.5
-=================================================
+BOTNET-X 0.7.0  |  Windows upgrade from 0.6
+==========================================
 
-A. Try the trained models now. Keep both monitoring windows open.
+Use Extract All. Keep the entire new folder separate from your installation.
+Leave v0.6 intact. No copy, cut, reinstall or retraining is required.
 
-1. Extract this entire ZIP to a separate folder. Keep the folders together.
-2. Open the new folder containing compare-v06.cmd.
-3. In another File Explorer window, find your existing Botnet-X folder
-   containing monitor.cmd, .venv, data and models. Drag that entire folder
-   onto the NEW compare-v06.cmd. Check the displayed installation path.
-4. Press Enter at "Candidate folder" to use the included CPU models.
-5. Type the number beside the exact diagnostic filename from the session
-   you want. Press Enter. Do not assume the newest file is the right one.
-6. Look for data\shadow-comparison-*.json in the existing installation.
-   The tool prints its path and tries to select it in Explorer.
-   Keep the original JSONL, credentials, database and model files private.
+1. Try the dashboard
+   Double-click Preview.html. Choose Model lab in the sidebar.
+   Benchmark, Unseen families, Stress test and Data coverage show actual
+   offline results. Other preview pages use example data.
 
-PowerShell alternative from this extracted folder
-.\compare-v06.cmd "C:\PROJECT BOTNET-X\Botnet-X"
+2. Compare an earlier private sample while v0.6 keeps running (optional)
+   In File Explorer, open the new folder containing compare-v07.cmd.
+   Drag your original Botnet-X folder containing .venv, monitor.cmd and data
+   onto the NEW compare-v07.cmd. Press Enter to use the included models.
+   Enter the number beside the exact session filename you want.
+   Match the full name under Overview > Collector health. Numbers can change.
+   The command writes data\v07-comparison-*.json in the original folder.
+   In Preview.html, choose Model lab > Open v0.7 report. Select that new
+   JSON file. Keep the raw JSONL, access keys, models and database private.
 
-B. Train again using a free T4 if available.
+3. Start v0.7 on your laptop
+   If monitoring is running, press Ctrl+C once in the collector and wait
+   for final delivery. Then press Ctrl+C in the old dashboard server.
+   Keep a private backup of your installation before using a new release.
 
-1. Open https://colab.research.google.com/ and upload the notebook
-   colab\Botnet-X-T4.ipynb using File > Upload notebook.
-2. Runtime > Change runtime type > T4 GPU > Save, then Runtime > Run all.
-3. At the file picker select ONLY colab\CIC2017-v06.npz from this ZIP.
-   The notebook checks the file, installs temporary dependencies, trains
-   three classifiers and downloads a results ZIP. Leave RUN_PCAP off.
-4. Extract that results ZIP into a separate folder. Repeat A, but paste
-   the folder containing the new report.json at "Candidate folder".
-   No GPU available? Use A. Retraining is optional. For a fresh CPU run
-   drag your trusted installation folder onto train-v06.cmd instead.
-   The new folder under research-runs contains that run's report.json.
+   Open the new folder containing launch-v07.cmd in File Explorer.
+   Click the address bar, type powershell and press Enter.
+   Paste only the next command in that PowerShell window.
 
-C. Install the new dashboard when you can pause monitoring.
+   .\launch-v07.cmd "C:\PROJECT BOTNET-X\Botnet-X"
 
-1. In the collector window press Ctrl+C once. Wait for final delivery.
-   Then press Ctrl+C in the server window. Skip if already stopped.
-2. Make a private backup of the existing installation.
-3. Copy the CONTENTS of the new folder containing this guide into the
-   existing Botnet-X folder. Merge folders and replace matching app files.
-   Keep data, models, .venv and your dataset. No activation is needed.
-4. In the original installation run .\monitor.cmd once in PowerShell.
-   Select the authorized adapter. App matching and diagnostics are optional.
-   Leave both windows open. Refresh the browser with Ctrl+F5.
-5. Verify Settings > 0.6.0 and Overview > Collector health > Running.
-   In Live workspace > Model lab > Offline model comparison > Open report,
-   select shadow-v06\report.json or one shadow-comparison-*.json.
+   Or drag the original Botnet-X folder onto the NEW launch-v07.cmd.
+   Use either method once. Select your authorized adapter. App matching is
+   optional. Answer Y to saving a private diagnostic sample if you want
+   the comparison. Keep both windows open. Refresh with Ctrl+F5.
+   Open Live sensor using your existing analyst key. Never send that key.
 
-Research preview. Models in shadow-v06 never replace the active model.
-Review docs\v06.md for evidence, limits, reproducibility and rollback.
+   Confirm Settings > 0.7.0 and Overview > Collector health > Running.
+   At 2,000 / 2,000 open Model lab > My sample > Compare this session.
+   Save counts exports aggregate JSON. Collection can continue.
+   For another model folder or an older session use step 2.
+
+   The launcher uses your original environment, keys, database and active
+   model. Ordinary monitoring writes session data there. Offline candidates
+   never activate, block traffic or change incident rules.
+   To roll back, stop the new collector and server in that order, then run
+   monitor.cmd in your original folder. Never run two collectors together.
+
+4. Optional training and data
+   CPU models are included. Only use Colab if you want a fresh run.
+   Upload colab\Botnet-X-v07-T4.ipynb at https://colab.research.google.com/
+   Choose Runtime > Change runtime type > T4 GPU if available. Run all.
+   At the prompt select only colab\Botnet-X-v07-Data.zip. Keep this inner
+   ZIP intact. The notebook uses CPU if no T4 is detected. Extract results
+   into a separate folder. Open report.json in Model lab. For a private
+   comparison, paste that folder at Candidate folder in step 2.
+
+   Drag the old folder onto train-v07.cmd for a fresh CPU run or onto
+   export-v07.cmd for three separate CSV files. Results go to a new folder
+   in research-runs inside this release. The CPU model folder ends in
+   \models and contains report.json. Keep synthetic training variants
+   separate from the real benchmark and the unlabelled stress tests.
+
+New installation? See README.md. For limits and evidence see docs\v07.md.

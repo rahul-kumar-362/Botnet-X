@@ -36,3 +36,10 @@ live-baseline-*.jsonl
 *.ubj
 /shadow-v06/
 shadow-comparison-*.json
+
+/shadow-v07/
+v07-comparison-*.json
+/colab/Botnet-X-v07-Data.zip
+/published/
+/rebuilt/
+/kit/

@@ -61,6 +61,7 @@ import {
   localRange,
   shadowLabel,
 } from "./data";
+import { Experiments } from "./experiments";
 import { ResearchComparison } from "./research";
 import { Traffic, Donut, Spark } from "./charts";
 import {
@@ -1118,7 +1119,7 @@ function App() {
               <ChevronRight size={18} />
             </button>
           )}
-          {source !== "demo" && data.server_version !== "0.6.0" && (
+          {source !== "demo" && data.server_version !== "0.7.0" && (
             <div className="warning">
               This dashboard and its server are different versions. Check the
               installation before reviewing responses.
@@ -1549,7 +1550,26 @@ function App() {
           )}
           {page === "Model lab" && (
             <>
-              {source !== "demo" && <ResearchComparison />}
+              <Experiments
+                key={source + role + String(mask)}
+                canRun={
+                  source === "live" &&
+                  (role === "admin" || role === "analyst") &&
+                  !mask
+                }
+                count={health?.diagnostics || 0}
+                evaluate={() => api("lab07/compare", key, {})}
+              />
+              {source !== "demo" && (
+                <details className="panel pad">
+                  <summary
+                    style={{ cursor: "pointer", color: "var(--accent)" }}
+                  >
+                    Previous experiments · v0.6
+                  </summary>
+                  <ResearchComparison />
+                </details>
+              )}
               {source === "live" && data.validation && (
                 <ValidationLab
                   events={events}
@@ -1688,7 +1708,7 @@ function App() {
             <section className="panel pad">
               <h2>Workspace settings</h2>
               <div className="pair">
-                Console version<b>0.6.0 · Local preview</b>
+                Console version<b>0.7.0 · Local preview</b>
               </div>
               <div className="pair">
                 Dark appearance

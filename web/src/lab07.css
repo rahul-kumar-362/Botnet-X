@@ -1,0 +1,189 @@
+.x07 {
+  max-width: 100%;
+  min-width: 0;
+}
+.x07 p {
+  font-size: 13px;
+  color: var(--sub);
+  margin: 0.6rem 0;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.x07 h2,
+.x07 h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.x07 h2,
+.tools7,
+.head7,
+.tabs7,
+.switch7 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.x07 h2 svg,
+.x07 .btn:not(.primary) svg {
+  color: var(--accent);
+}
+.head7 {
+  justify-content: space-between;
+}
+.head7 > div:first-child {
+  flex: 1 1 320px;
+}
+.tabs7 {
+  border-bottom: 1px solid var(--line);
+  margin: 4px 0 20px;
+  gap: 2px 20px;
+}
+.tabs7 button,
+.switch7 button {
+  background: transparent;
+  border: 0;
+  color: var(--sub);
+  padding: 9px 0;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tabs7 button {
+  border-bottom: 2px solid transparent;
+}
+.tabs7 [aria-pressed="true"],
+.tabs7 button:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.switch7 {
+  gap: 5px;
+  margin: 10px 0;
+}
+.switch7 button {
+  padding: 8px 12px;
+  border-radius: 7px;
+}
+.switch7 [aria-pressed="true"],
+.switch7 button:hover {
+  background: var(--soft);
+  color: var(--accent);
+}
+.met7 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+  margin: 20px 0;
+  font-variant-numeric: tabular-nums;
+}
+.met7 > div + div {
+  border-left: 1px solid var(--line);
+  padding-left: 20px;
+}
+.met7 b,
+.met7 small,
+.met7 span {
+  display: block;
+}
+.met7 b {
+  font-size: clamp(20px, 2.1vw, 28px);
+  margin: 5px 0;
+  letter-spacing: -0.03em;
+}
+.met7 small,
+.met7 span {
+  color: var(--sub);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.note7 {
+  margin-top: 16px;
+  background: var(--shade);
+  padding: 15px 18px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.note7 p {
+  margin-bottom: 0;
+}
+.grid7 {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin: 14px 0 18px;
+}
+.grid7 table {
+  border-collapse: collapse;
+  min-width: 610px;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.grid7 tr > * {
+  padding: 13px !important;
+  text-align: right;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--sub);
+}
+.grid7 tr > *:first-child {
+  text-align: left;
+}
+.grid7 tbody th {
+  background: none;
+  color: var(--ink);
+  font-weight: 600;
+}
+.grid7 tbody tr:last-child > * {
+  border-bottom: none;
+}
+.meter7 {
+  display: inline-block;
+  background: var(--muted);
+  width: 45px;
+  height: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  margin-right: 8px;
+}
+.meter7 i {
+  display: block;
+  height: 100%;
+  background: #e89242;
+}
+@media (max-width: 720px) {
+  .met7 {
+    grid-template-columns: 1fr;
+    gap: 9px;
+  }
+  .met7 > div {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+  }
+  .met7 b {
+    grid-column: 2;
+    grid-row: 1/3;
+  }
+  .met7 > div + div {
+    border-left: 0;
+    padding: 9px 0 0;
+    border-top: 1px solid var(--line);
+  }
+  .tabs7 {
+    gap: 0 14px;
+  }
+  .x07 .btn {
+    font-size: 12px;
+  }
+  .x07 h2 {
+    font-size: 15px;
+  }
+}
