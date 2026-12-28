@@ -8,6 +8,7 @@ Usage:
   Offline PCAP   : python capture.py --pcap traffic.pcap
 """
 
+import math
 import argparse
 import json
 import os
@@ -81,18 +82,46 @@ class Header(NamedTuple):
     length: int
 
 
-def decode(ts, raw):
+def decode(ts, raw, rejected=None):
     # No payload bytes or Scapy objects are retained in the queue.
+    def skip(reason):
+        if rejected is not None:
+            rejected(reason)
+        return None
+
     try:
-        ip = dpkt.ethernet.Ethernet(raw).data
+        stamp = float(ts)
+        if not math.isfinite(stamp) or stamp < 0:
+            return skip("incomplete")
+        frame = dpkt.ethernet.Ethernet(raw)
+        ip = frame.data
+        if isinstance(ip, dpkt.ip6.IP6):
+            return skip("ipv6")
         if not isinstance(ip, dpkt.ip.IP):
+            if frame.type == dpkt.ethernet.ETH_TYPE_IP:
+                return skip("incomplete")
             return None
+        if ip.p not in (6, 17):
+            return None
+        if ip.offset or ip.mf:
+            return skip("fragment")
+        # Validate declared lengths before using packet counts, flags or payload sizes.
+        # dpkt can decode a partial TCP header even when the frame is truncated.
+        if ip.v != 4 or ip.hl < 5 or ip.len != len(ip):
+            return skip("incomplete")
         seg = ip.data
-        if not isinstance(seg, (dpkt.tcp.TCP, dpkt.udp.UDP)):
-            return None
-        tcp = isinstance(seg, dpkt.tcp.TCP)
+        tcp = ip.p == 6
+        if tcp:
+            if (
+                not isinstance(seg, dpkt.tcp.TCP)
+                or seg.off < 5
+                or seg.off * 4 > len(seg)
+            ):
+                return skip("incomplete")
+        elif not isinstance(seg, dpkt.udp.UDP) or seg.ulen < 8 or seg.ulen != len(seg):
+            return skip("incomplete")
         return Header(
-            float(ts),
+            stamp,
             inet_ntoa(ip.src),
             inet_ntoa(ip.dst),
             seg.sport,
@@ -102,8 +131,15 @@ def decode(ts, raw):
             int(seg.win) if tcp else -1,
             len(seg.data),
         )
-    except (dpkt.UnpackError, ValueError, IndexError):
-        return None
+    except (
+        dpkt.UnpackError,
+        ValueError,
+        IndexError,
+        TypeError,
+        OverflowError,
+        OSError,
+    ):
+        return skip("incomplete")
 
 
 def on_packet(ts, raw):
@@ -392,7 +428,9 @@ def live_capture(adapter, client, *, report_dir=None):
         response.raise_for_status()
 
     def received(packet):
-        worker.accept(decode(packet.time, packet.original or bytes(packet)))
+        worker.accept(
+            decode(packet.time, packet.original or bytes(packet), worker.rejected)
+        )
 
     worker = Pipeline(
         send, heartbeat, lambda: diagnostic_count if diagnostic_writer else None

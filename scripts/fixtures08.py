@@ -15,7 +15,7 @@ def demo():
             (None, 443, "datagram", 47, "unfamiliar", False, 0),
             ("browser.exe", 443, "responded", 51, "benign", False, 79),
             ("backup.exe", 8443, "partial", 6, "class", False, 0),
-            ("calendar.exe", 443, "refused", 12, "unfamiliar", False, 0),
+            ("sync.exe", 443, "unanswered", 12, "unfamiliar", False, 0),
             (None, 53, "datagram", 42, "benign", False, 10),
             ("service.exe", 443, "unanswered", 3, "unfamiliar", True, 0),
             ("client.exe", 80, "partial", 8, "unfamiliar", False, 4),
@@ -44,7 +44,9 @@ def demo():
                 shadow_status="unknown_suspect" if status == "unfamiliar" else "known",
                 prediction_set=["BENIGN" if status == "benign" else "Bot"],
                 capture_gap=index == 7,
-                reverse_packets=int(state in ("responded", "datagram") and j % 4 != 0),
+                reverse_packets=int(
+                    state in ("responded", "datagram") and j % 4 != 0 and index != 1
+                ),
             )
             rows.append((len(rows) + 1, row, None))
         prior.extend([row] * prev)
@@ -59,4 +61,9 @@ if __name__ == "__main__":
         + ";\nexport const deskDemo:unknown = "
         + json.dumps(demo(), separators=(",", ":"))
         + ";\n"
+    )
+
+    protocol = json.loads(Path("lab09/results.json").read_text())
+    Path("web/src/release09.ts").write_text(
+        "export const report = " + json.dumps(protocol, separators=(",", ":")) + ";\n"
     )

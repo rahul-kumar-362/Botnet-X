@@ -1080,7 +1080,7 @@ function App() {
                         ? "Finishing queued observations."
                         : ""}
                 {hasLoss(health) &&
-                  " Coverage may be incomplete. Review queue drops and delivery in Overview."}
+                  " Coverage may be incomplete. Review skipped frames, queue drops and delivery in Overview."}
                 {health.diagnostic_error &&
                   " Diagnostic file write failed. Check disk space."}
               </div>
@@ -1180,7 +1180,7 @@ function App() {
               <ChevronRight size={18} />
             </button>
           )}
-          {source !== "demo" && data.server_version !== "0.8.1" && (
+          {source !== "demo" && data.server_version !== "0.9.0" && (
             <div className="warning">
               This dashboard and its server are different versions. Check the
               installation before reviewing responses.
@@ -1769,7 +1769,7 @@ function App() {
             <section className="panel pad">
               <h2>Workspace settings</h2>
               <div className="pair">
-                Console version<b>0.8.1 · Local pilot</b>
+                Console version<b>0.9.0 · Local pilot</b>
               </div>
               {source !== "demo" && (
                 <div className="pair">

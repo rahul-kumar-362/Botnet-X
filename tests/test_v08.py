@@ -124,7 +124,7 @@ class DeskTest(unittest.TestCase):
             local_keys(keys)
         keys.write_text(json.dumps({k: k * 12 for k in validation.ROLES}))
         local_keys(keys)
-        names = "capture.py run.py web/dist/index.html scripts/monitor.py service.py launch-v08.cmd core/review_desk.py core/windows_checks.py core/session08.py".split()
+        names = "capture.py run.py web/dist/index.html scripts/monitor.py service.py launch-v09.cmd core/review_desk.py core/windows_checks.py core/session08.py core/triage.py scripts/check09.py lab09/results.json".split()
         for name in names:
             path = self.path / name
             path.parent.mkdir(exist_ok=True, parents=True)

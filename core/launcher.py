@@ -1,4 +1,4 @@
-"""Verify a local 0.8 server before offering to attach a Windows collector."""
+"""Verify a local 0.9 server before offering to attach a Windows collector."""
 
 import hmac
 import json
@@ -8,7 +8,7 @@ from pathlib import Path
 
 import httpx
 
-VERSION = "0.8.1"
+VERSION = "0.9.0"
 
 
 def status_proof(secret, nonce, busy):

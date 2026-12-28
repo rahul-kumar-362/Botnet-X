@@ -34,10 +34,13 @@ def verify(folder):
         "run.py",
         "web/dist/index.html",
         "service.py",
-        "launch-v08.cmd",
+        "launch-v09.cmd",
         "core/review_desk.py",
         "core/windows_checks.py",
         "core/session08.py",
+        "core/triage.py",
+        "scripts/check09.py",
+        "lab09/results.json",
     }.issubset(hashes):
         raise ValueError("Incomplete file list. Extract the full release.")
     return len(hashes)
@@ -92,7 +95,7 @@ def main():
         raise ValueError(
             "Use the Python 3.12 environment from your original installation."
         )
-    print("Checking the v0.8 release...")
+    print("Checking the v0.9 release...")
     print(verify(APP), "files match the packaged checksums.")
     missing = [
         k
@@ -112,6 +115,15 @@ def main():
     ]
     if missing:
         raise ValueError("Existing environment missing: " + ", ".join(missing))
+    from scripts.check09 import exercise
+
+    try:
+        exercise()
+    except Exception as exc:
+        raise RuntimeError(
+            "Synthetic packet check failed. No monitoring started. Check your installation and extract a fresh release. Diagnostic: "
+            + type(exc).__name__
+        ) from exc
     local_keys(Path("data/access.json"))
     active = Path("models/active")
     if active.exists():

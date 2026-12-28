@@ -42,7 +42,7 @@ with sync_playwright() as p:
         page.screenshot(path="/tmp/desk08.png")
     page.locator(".break8 summary").click()
     page.locator("button.row8").filter(has_text="No reply seen").click()
-    expect(page.locator(".group8")).to_have_count(2)
+    expect(page.locator(".group8")).to_have_count(3)
     page.get_by_label("Group filter").select_option("UDP")
     expect(page.locator(".group8")).to_have_count(2)
     page.get_by_label("Search connection groups").fill("53")

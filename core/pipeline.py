@@ -34,6 +34,9 @@ class Health(BaseModel):
     unconfirmed: Count
     delivered: Count
     early_flushes: Count
+    fragments: Count = 0
+    incomplete_frames: Count = 0
+    ipv6_seen: Count = 0
     diagnostics: Count | None
     diagnostic_file: str | None = Field(default=None, pattern=SAMPLE_NAME)
     diagnostic_error: bool = Field(strict=True)
@@ -83,6 +86,7 @@ class Pipeline:
         self.phase = "running"
         self.count = self.packet_peak = self.packet_drops = self.max_lag_ms = 0
         self.flow_peak = self.flow_drops = self.unconfirmed = self.delivered = 0
+        self.fragments = self.incomplete_frames = self.ipv6_seen = 0
         self.early_flushes = 0
         self.health_errors = 0
         self.final_health_sent = False
@@ -98,6 +102,18 @@ class Pipeline:
     def begin(self):
         self.sender.start()
         self.reporter.start()
+
+    def rejected(self, reason):
+        if reason == "ipv6":
+            self.ipv6_seen += 1
+            return
+        if reason == "fragment":
+            self.fragments += 1
+        elif reason == "incomplete":
+            self.incomplete_frames += 1
+        else:
+            raise ValueError("Unknown discard reason")
+        self.last_gap = time.monotonic()
 
     def accept(self, header):
         if header is None:
@@ -162,6 +178,9 @@ class Pipeline:
             unconfirmed=self.unconfirmed,
             delivered=self.delivered,
             early_flushes=self.early_flushes,
+            fragments=self.fragments,
+            incomplete_frames=self.incomplete_frames,
+            ipv6_seen=self.ipv6_seen,
             diagnostics=self.diagnostic_count(),
             diagnostic_file=self.diagnostic_file,
             diagnostic_error=self.diagnostic_error,

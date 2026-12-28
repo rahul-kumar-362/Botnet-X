@@ -1,11 +1,11 @@
-BOTNET-X 0.8.1   |   WINDOWS LOCAL PILOT
+BOTNET-X 0.9.0   |   WINDOWS LOCAL PILOT
 =========================================
 
 First, extract the entire ZIP to a separate folder. Keep your old installation.
 Double-click Preview.html to try Review desk with example records. The preview
-does not connect to your network. The full console opens from launch-v08.cmd.
+does not connect to your network. The full console opens from launch-v09.cmd.
 
-If you already use v0.7 or v0.8
+If you already use v0.7, v0.8.0 or v0.8.1
 -------------------------------
 
 1. Locate the ORIGINAL folder with monitor.cmd, .venv, data and models.
@@ -17,11 +17,11 @@ If you already use v0.7 or v0.8
    for its final delivery report, then press Ctrl+C in the server window.
    Closing a browser tab alone leaves the server running.
 
-3. In File Explorer drag the ORIGINAL Botnet-X folder onto launch-v08.cmd
+3. In File Explorer drag the ORIGINAL Botnet-X folder onto launch-v09.cmd
    in the NEW folder. Alternatively, open PowerShell in the new folder
    and use the following command if this is your original installation path.
 
-   .\launch-v08.cmd "C:\PROJECT BOTNET-X\Botnet-X"
+   .\launch-v09.cmd "C:\PROJECT BOTNET-X\Botnet-X"
 
    Confirm the original folder shown is yours before pressing Y. The new
    launcher checks the release, environment, keys, model reference, available
@@ -29,7 +29,8 @@ If you already use v0.7 or v0.8
    Wait for "Verified copy". This backs up the database only. Keep your
    configuration, models, keys, diagnostic samples and backups private.
 
-4. Look for [PASS] Collector lock and [PASS] Windows TCP app lookup.
+4. Check for [PASS] Local sensor check, [PASS] Collector lock and
+   [PASS] Windows TCP app lookup.
    A lock failure stops startup. Make sure the other collector has stopped
    and the original data folder is writable on a local disk. A lookup
    warning means monitoring can continue without app matching.
@@ -40,11 +41,14 @@ If you already use v0.7 or v0.8
    to reload. Click Demo mode, enter the analyst value from the ORIGINAL
    data\access.json and choose Live sensor. Never send that file or key.
 
-5. Verify Settings shows 0.8.1 and Collector health is Running in Overview.
-   Open Review desk. Click Breakdown by connection state, then No reply seen.
+5. Verify Settings shows 0.9.0 and Collector health is Running in Overview.
+   Open Review desk > Review by pattern. Check rule alerts first.
+   Choose Repeated unanswered TCP if present. Click a related retry set
+   to view each destination and the previous and latest five-minute counts.
+   Use Show all groups to return. Check the UDP directions separately.
    Select a group to inspect, and click one observation for its evidence.
    Keep an uncertain event unlabelled. Refresh snapshot includes newer rows.
-   Save totals exports a summary of this snapshot, regardless of filters.
+   Save pattern counts exports totals for all patterns without addresses.
 
 6. At 2,000 / 2,000 choose Model lab > My sample > Compare this session.
    Use Choose reference JSON to compare with previously saved v0.7 counts
@@ -71,4 +75,4 @@ compare-v07.cmd. Match the full timestamped filename under Collector health.
 This release adds investigation and reliability tools. Your active model and
 live rules stay in place. Quarantine is simulated. Operate on one trusted
 computer. A model suggestion alone cannot confirm an infection.
-See docs\v08.md for scope, tests, limitations and next validation steps.
+See docs\v09.md for scope, tests, limitations and next validation steps.

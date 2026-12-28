@@ -9,7 +9,7 @@ if not exist "%root%\monitor.cmd" goto missing
 if not exist "%root%\.venv\Scripts\python.exe" goto missing
 if not exist "%~dp0scripts\monitor.py" goto missing
 pushd "%root%" || goto missing
-echo Botnet-X 0.8.1 - launch
+echo Botnet-X 0.9.0 - launch
 echo Stop the old collector and server before launching.
 echo Existing installation:
 cd
@@ -26,7 +26,7 @@ pause
 exit /b %result%
 :missing
 echo Extract the entire update to a separate folder.
-echo Drag the original installation folder containing monitor.cmd and .venv onto launch-v08.cmd.
+echo Drag the original installation folder containing monitor.cmd and .venv onto launch-v09.cmd.
 echo No files were replaced or processes stopped.
 pause
 exit /b 1

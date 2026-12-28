@@ -31,7 +31,15 @@ type Group = {
   bins: number[];
   focus: string;
 };
+type Lane = {
+  name: string;
+  bundles: number[][];
+  rows: number;
+  unfamiliar: number;
+  pending: number;
+};
 type Desk = {
+  lanes: Lane[];
   anchor: number;
   scanned: number;
   limited: boolean;
@@ -245,6 +253,200 @@ function countReport(d: Desk, demo: boolean) {
     bins,
   };
 }
+const lanes9: Record<string, [string, string]> = {
+  alert: [
+    "Rule alerts",
+    "Start with incident evidence and timestamps. These groups always stay separate.",
+  ],
+  threat: [
+    "Reviewed threats",
+    "Inspect each recorded decision and check for related activity.",
+  ],
+  gap: [
+    "Capture gaps",
+    "Check collector health. Missing packets may affect the evidence.",
+  ],
+  suggestion: [
+    "Model suggestions",
+    "Verify against independent logs before assigning a label.",
+  ],
+  error: [
+    "Scoring errors",
+    "Check model health and the server log. The rules still run.",
+  ],
+  retries: [
+    "Repeated unanswered TCP",
+    "Three or more unanswered TCP observations per destination. Check the app and service logs. Nearby addresses can belong to unrelated services.",
+  ],
+  reset: [
+    "TCP resets",
+    "Check for refused connections or service availability.",
+  ],
+  later: [
+    "Later TCP replies",
+    "A reply appeared after the last unanswered attempt for the same group. Check whether failures continued elsewhere.",
+  ],
+  one_way: [
+    "One-way UDP",
+    "The sensor saw packets in one direction only. Some UDP services do not send a reply.",
+  ],
+  unknown: [
+    "UDP direction unknown",
+    "At least one observation lacks reverse packet counts. Check sensor coverage.",
+  ],
+  mixed: [
+    "Mixed UDP",
+    "Some flows have reverse packets and some do not. Check each exchange separately.",
+  ],
+  reverse: [
+    "Two-way UDP",
+    "All observations have reverse packets. Check the service and endpoints independently.",
+  ],
+  partial: [
+    "Partial TCP",
+    "The sensor saw incomplete connection evidence. Check capture timing.",
+  ],
+  other: [
+    "Other activity",
+    "Inspect individual observations for the full context.",
+  ],
+};
+function Lanes({
+  d,
+  active,
+  pick,
+}: {
+  d: Desk;
+  active: string;
+  pick: (key: string, indices?: number[]) => void;
+}) {
+  const lane = d.lanes.find((l) => l.name === active);
+  const [limit, more] = useState(4);
+  const bundles = lane?.bundles.filter((b) => b.length > 1) || [];
+  const n = d.lanes.reduce((t, l) => t + l.bundles.length, 0);
+  return (
+    <section className="panel triage9">
+      <div className="head7">
+        <div>
+          <h2>Review by pattern</h2>
+          <small>
+            {fmt(d.groups.length)} connection groups · {fmt(n)} review items ·{" "}
+            {fmt(d.totals.rows)} flows retained
+          </small>
+        </div>
+        <button
+          className="btn"
+          onClick={() =>
+            save("v09-pattern-counts", {
+              format: "bx09-pattern-counts",
+              source: d === deskDemo ? "demo" : "live",
+              window_minutes: 60,
+              limited: d.limited,
+              groups: d.groups.length,
+              items: n,
+              rows: d.totals.rows || 0,
+              lanes: d.lanes.map((l) => ({
+                pattern: l.name,
+                rows: l.rows,
+                unfamiliar: l.unfamiliar,
+                pending: l.pending,
+                groups: l.bundles.reduce((t, b) => t + b.length, 0),
+                items: l.bundles.length,
+              })),
+            })
+          }
+        >
+          <Download size={15} />
+          Save pattern counts
+        </button>
+      </div>
+      <div className="lanes9">
+        {d.lanes.map((l) => (
+          <button
+            key={l.name}
+            aria-pressed={active === l.name}
+            onClick={() => {
+              more(4);
+              pick(l.name);
+            }}
+          >
+            <span>{lanes9[l.name][0]}</span>
+            <b>{fmt(l.rows)}</b>
+            <small>
+              {fmt(l.bundles.length)}{" "}
+              {l.bundles.length === 1 ? "item" : "items"} · {fmt(l.unfamiliar)}{" "}
+              unfamiliar
+            </small>
+          </button>
+        ))}
+      </div>
+      {lane ? (
+        <>
+          <div className="info8">
+            {lanes9[lane.name][1]} Showing the selected pattern below.
+            {lane.name !== "alert" && !!d.totals.alerts && (
+              <>
+                {" "}
+                <button className="link" onClick={() => pick("alert")}>
+                  View rule alerts ({fmt(d.totals.alerts)})
+                </button>
+              </>
+            )}
+          </div>
+          {bundles.length > 0 && (
+            <div className="bundles9">
+              <small>
+                Related retries · same matched app, outbound service port and
+                IPv4 /24 range · latest attempts within five minutes
+              </small>
+              {bundles.slice(0, limit).map((ids) => {
+                const list = ids.map((i) => d.groups[i]),
+                  g = list[0];
+                return (
+                  <button key={ids[0]} onClick={() => pick(lane.name, ids)}>
+                    <span>
+                      <b>
+                        {g.app} · TCP {g.port}
+                      </b>
+                      <small>
+                        {g.dst.split(".").slice(0, 3).join(".")}.0/24 ·{" "}
+                        {fmt(ids.length)} destinations · last seen{" "}
+                        {clock(g.last)}
+                      </small>
+                      <small>
+                        {d.limited
+                          ? "Capped snapshot · counts may be partial"
+                          : "Snapshot counts"}{" "}
+                        · Previous 5 min{" "}
+                        {fmt(list.reduce((n, v) => n + v.bins[10], 0))} · Latest
+                        5 min {fmt(list.reduce((n, v) => n + v.bins[11], 0))}
+                      </small>
+                    </span>
+                    <b>
+                      {fmt(list.reduce((n, v) => n + v.counts.rows, 0))} flows
+                    </b>
+                    <ChevronRight size={16} />
+                  </button>
+                );
+              })}
+              {limit < bundles.length && (
+                <button className="link" onClick={() => more(limit + 10)}>
+                  More retry sets
+                </button>
+              )}
+            </div>
+          )}
+        </>
+      ) : (
+        <small>
+          Select a pattern to inspect its groups. Rules, reviewed threats,
+          capture gaps and model suggestions take priority. All labels apply to
+          individual observations.
+        </small>
+      )}
+    </section>
+  );
+}
 function Details({
   g,
   demo,
@@ -295,6 +497,12 @@ function Details({
             <dd>{fmt(v)}</dd>
           </div>
         ))}
+        <div>
+          <dt>Previous / latest 5 min in snapshot</dt>
+          <dd>
+            {fmt(g.bins[10])} / {fmt(g.bins[11])}
+          </dd>
+        </div>
         <div>
           <dt>Flows with reverse packets</dt>
           <dd>
@@ -395,6 +603,8 @@ export function ReviewDesk({
     [error, fail] = useState(""),
     [filter, setFilter] = useState(groupFilters[0]),
     [q, search] = useState(""),
+    [lane, selectLane] = useState(""),
+    [subset, selectSubset] = useState<number[]>(),
     [chosen, choose] = useState(-1),
     [limit, show] = useState(25),
     [sort, sortBy] = useState("priority");
@@ -407,7 +617,12 @@ export function ReviewDesk({
     fail("");
     try {
       const report = await api<Desk>("desk", token);
-      if (id === epoch.current) set(report);
+      if (id === epoch.current) {
+        set(report);
+        selectLane("");
+        selectSubset(undefined);
+        reset();
+      }
     } catch (e) {
       if (id === epoch.current)
         fail("Snapshot unavailable. Check the server and retry.");
@@ -435,8 +650,14 @@ export function ReviewDesk({
       if (id === epoch.current) setLoading(false);
     }
   }
+  const included = lane
+    ? new Set(
+        subset || data?.lanes.find((l) => l.name === lane)?.bundles.flat(),
+      )
+    : null;
   const list = (data?.groups || []).filter(
-    (g) =>
+    (g, i) =>
+      (!included || included.has(i)) &&
       matches(g, filter) &&
       [g.src, g.dst, g.proto, g.port, g.app, titles[g.focus]]
         .join(" ")
@@ -499,6 +720,8 @@ export function ReviewDesk({
             <Breakdown
               d={data}
               onState={(k) => {
+                selectLane("");
+                selectSubset(undefined);
                 setFilter("State · " + stateNames[k]);
                 search("");
                 reset();
@@ -530,9 +753,46 @@ export function ReviewDesk({
           </>
         )}
       </section>
+      {data && !!data.lanes?.length && (
+        <Lanes
+          d={data}
+          active={lane}
+          pick={(key, ids) => {
+            selectLane(key);
+            selectSubset(ids);
+            setFilter(groupFilters[0]);
+            search("");
+            reset();
+            if (ids)
+              panel.current
+                ?.closest(".columns8")
+                ?.scrollIntoView({ block: "start" });
+          }}
+        />
+      )}
       {data && (
         <div className="columns8">
           <section className="panel groups8">
+            {lane && (
+              <div className="selected9">
+                <b>
+                  {lanes9[lane][0]}
+                  {subset ? " · " + fmt(subset.length) + " destinations" : ""}
+                </b>
+                <button
+                  className="link"
+                  onClick={() => {
+                    selectLane("");
+                    selectSubset(undefined);
+                    search("");
+                    setFilter(groupFilters[0]);
+                    reset();
+                  }}
+                >
+                  Show all groups
+                </button>
+              </div>
+            )}
             <div className="filters8">
               <input
                 aria-label="Search connection groups"

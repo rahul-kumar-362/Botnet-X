@@ -41,6 +41,9 @@ export type CollectorHealth = {
   flow_drops: number;
   delivered: number;
   unconfirmed: number;
+  fragments?: number;
+  incomplete_frames?: number;
+  ipv6_seen?: number;
   early_flushes: number;
   max_lag_ms: number;
   diagnostics: number | null;
@@ -464,7 +467,11 @@ export async function api<T>(
     method: body ? "POST" : "GET",
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(
-      path.endsWith("summary") || path === "lab07/compare" ? 50000 : 10000,
+      path.endsWith("summary") || path === "lab07/compare"
+        ? 50000
+        : path === "desk"
+          ? 25000
+          : 10000,
     ),
   });
   if (!r.ok)

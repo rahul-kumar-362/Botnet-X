@@ -1,3 +1,4 @@
+import { ProtocolStudy } from "./protocol";
 import { useRef, useState } from "react";
 import { FlaskConical, Upload, Download, Play } from "lucide-react";
 import { save } from "./data";
@@ -25,6 +26,7 @@ const tabs = [
   "My sample",
   "Data coverage",
   "Cross-dataset",
+  "Protocol study",
 ];
 type Mode = (typeof keys)[number];
 type Count = {
@@ -179,7 +181,38 @@ function read07(input: unknown): Training | Sample {
   }
   if (s.guarded !== base.total.benign - s.profiles.guard.total.benign)
     throw Error();
-  return s;
+  for (const [name, c] of Object.entries(s.profiles.guard.by_state)) {
+    const raw = base.by_state[name];
+    if (
+      raw.class !== c.class ||
+      raw.ambiguous !== c.ambiguous ||
+      c.benign > raw.benign ||
+      raw.benign - c.benign !== c.unfamiliar - raw.unfamiliar
+    )
+      throw Error();
+  }
+  // Rebuild the allowlist to keep unrecognised metadata out of exported counts.
+  const clean = (c: Count) =>
+    Object.fromEntries(fields.map((k) => [k, c[k]])) as Count;
+  return {
+    format: s.format,
+    model_id: s.model_id,
+    guarded: s.guarded,
+    profiles: Object.fromEntries(
+      keys.map((k) => {
+        const g = s.profiles[k];
+        return [
+          k,
+          {
+            total: clean(g.total),
+            by_state: Object.fromEntries(
+              Object.entries(g.by_state).map(([state, c]) => [state, clean(c)]),
+            ),
+          },
+        ];
+      }),
+    ) as Sample["profiles"],
+  };
 }
 function Metrics({ items }: { items: string[][] }) {
   return (
@@ -326,6 +359,58 @@ function Families({ t }: { t: Training }) {
     </>
   );
 }
+function remainder(g: Sample["profiles"][Mode]) {
+  const rows = g.total.rows - (g.by_state.unanswered?.rows || 0);
+  const unfamiliar =
+    g.total.unfamiliar - (g.by_state.unanswered?.unfamiliar || 0);
+  return fraction(unfamiliar, rows) + " · " + pct(unfamiliar, rows);
+}
+function Workload({ s, mode }: { s: Sample; mode: Mode }) {
+  const g = s.profiles[mode];
+  const ordered = Object.entries(g.by_state).sort(
+    ([, a], [, b]) => b.unfamiliar - a.unfamiliar,
+  );
+  return (
+    <div className="note7 load9">
+      <strong>Which flows were unfamiliar?</strong>
+      <p>
+        Share of unfamiliar results by connection state. Each bar uses the same
+        total of {fmt(g.total.unfamiliar)} unfamiliar observations.
+      </p>
+      {ordered.map(([name, c]) => (
+        <div className="loadRow9" key={name}>
+          <span>{states[name]}</span>
+          <div>
+            <i style={{ width: pct(c.unfamiliar, g.total.unfamiliar || 1) }} />
+          </div>
+          <b>
+            {fmt(c.unfamiliar)} · {pct(c.unfamiliar, g.total.unfamiliar)}
+          </b>
+        </div>
+      ))}
+      <p>
+        Excluding unanswered TCP for comparison, the unfamiliar share is{" "}
+        <b>{remainder(g)}</b>. Every flow stays in the original totals.
+      </p>
+      {mode === "guard" && s.guarded > 0 && (
+        <p>
+          The guard withheld {fmt(s.guarded)} benign predictions.{" "}
+          {ordered
+            .map(
+              ([name, c]) =>
+                [
+                  states[name],
+                  s.profiles.real_only.by_state[name].benign - c.benign,
+                ] as const,
+            )
+            .filter(([, n]) => n > 0)
+            .map(([label, n]) => label + " " + fmt(n))
+            .join(" · ")}
+        </p>
+      )}
+    </div>
+  );
+}
 function CompareSessions({ s, mode }: { s: Sample; mode: Mode }) {
   const [ref, set] = useState<Sample>(),
     [error, fail] = useState("");
@@ -423,6 +508,10 @@ function CompareSessions({ s, mode }: { s: Sample; mode: Mode }) {
                 " selected rows in shared states."}{" "}
             Different sessions may overlap. No verified outcome labels.
           </p>
+          <p>
+            Unfamiliar outside unanswered TCP · Reference {remainder(b)} ·
+            Selected {remainder(a)}
+          </p>
           <button className="link" onClick={() => set(undefined)}>
             Remove reference
           </button>
@@ -495,7 +584,12 @@ function Profiles({ s }: { s: Sample }) {
         Model report {s.model_id} · These observations have no verified labels.
         Counts describe behaviour only. A missing reply cannot establish safety.
       </p>
-      {s.format === "bx07-sample" && <CompareSessions s={s} mode={mode} />}
+      {s.format === "bx07-sample" && (
+        <>
+          <Workload s={s} mode={mode} />
+          <CompareSessions s={s} mode={mode} />
+        </>
+      )}
     </>
   );
 }
@@ -645,21 +739,23 @@ export function Experiments({
     }
   }
   const status =
-    tab === 5
-      ? "v0.8 transfer study · CPU"
-      : tab === 4
-        ? "Included dataset"
-        : tab === 2
-          ? "Included simulation · CPU"
-          : tab === 3
-            ? s
-              ? own
-                ? "Last comparison"
-                : "Imported diagnostic"
-              : "Private session"
-            : (t === included.training ? "Included run" : "Imported run") +
-              " · " +
-              t.hardware.requested.toUpperCase();
+    tab === 6
+      ? "v0.9 protocol study · CPU"
+      : tab === 5
+        ? "v0.8 transfer study · CPU"
+        : tab === 4
+          ? "Included dataset"
+          : tab === 2
+            ? "Included simulation · CPU"
+            : tab === 3
+              ? s
+                ? own
+                  ? "Last comparison"
+                  : "Imported diagnostic"
+                : "Private session"
+              : (t === included.training ? "Included run" : "Imported run") +
+                " · " +
+                t.hardware.requested.toUpperCase();
   return (
     <section className="panel pad x07">
       <div className="head7">
@@ -784,6 +880,7 @@ export function Experiments({
       )}
       {tab === 4 && <Coverage />}
       {tab === 5 && <Transfer />}
+      {tab === 6 && <ProtocolStudy />}
     </section>
   );
 }

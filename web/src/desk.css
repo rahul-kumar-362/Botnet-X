@@ -307,3 +307,93 @@ button.row8 > :first-child {
     grid-template-columns: 1fr 0.6fr 1fr 0.95fr 0.55fr;
   }
 }
+.triage9 {
+  padding: 18px 20px;
+}
+.lanes9 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  gap: 8px;
+  margin: 15px 0 11px;
+}
+.lanes9 button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 10px;
+  align-items: baseline;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--shade);
+  text-align: left;
+  padding: 12px;
+  font-size: 13px;
+  font-weight: 550;
+}
+.lanes9 button small {
+  grid-column: 1/-1;
+  font-weight: 400;
+}
+.lanes9 b {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.lanes9 button:hover,
+.lanes9 button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--soft);
+}
+.selected9,
+.bundles9 button {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  padding: 12px 16px;
+  flex-wrap: wrap;
+}
+.bundles9 button {
+  width: 100%;
+  text-align: left;
+  border-top: 1px solid var(--line);
+  padding-inline: 4px;
+}
+.bundles9 button > span {
+  flex: 1 1 170px;
+  overflow-wrap: anywhere;
+}
+.bundles9 button:hover {
+  background: var(--shade);
+}
+.bundles9 button svg {
+  color: var(--accent);
+}
+.bundles9 > small {
+  margin: 12px 0;
+}
+.selected9 {
+  background: var(--soft);
+  color: var(--accent);
+}
+.columns8 {
+  scroll-margin-top: 80px;
+}
+@media (max-width: 620px) {
+  .lanes9 {
+    grid-template-columns: 1fr 1fr;
+  }
+  .lanes9 button {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 8px;
+    gap: 3px;
+  }
+  .lanes9 button small {
+    font-size: 11px;
+  }
+  .triage9 {
+    padding: 14px;
+  }
+}

@@ -3,6 +3,7 @@
 from collections import Counter
 import time
 from sqlalchemy import select
+from core.triage import build
 from core.live import CAPTURE_POLICY
 from core.store import flows, reviews
 from core.validation import annotate, shadow_result
@@ -132,6 +133,7 @@ def group(current, previous, anchor, truncated=False, prior_truncated=False):
         states=states,
         bins=bins,
         groups=groups,
+        lanes=build(groups),
     )
 
 
@@ -141,6 +143,14 @@ def desk(db, now=None):
     f = flows.c
     order = (f.ts.desc(), f.id.desc())
     with db.connect() as conn:
+        # Both time ranges must describe the same committed view during ingest.
+        if conn.dialect.name == "postgresql":
+            conn.execution_options(isolation_level="REPEATABLE READ")
+        elif (
+            conn.dialect.name == "sqlite"
+            and not conn.connection.driver_connection.in_transaction
+        ):
+            conn.exec_driver_sql("BEGIN")
         current = conn.execute(
             select(f.id, f.body, reviews.c.label)
             .select_from(flows.outerjoin(reviews, f.uid == reviews.c.uid))
@@ -148,12 +158,26 @@ def desk(db, now=None):
             .order_by(*order)
             .limit(CURRENT + 1)
         ).all()
-        previous = conn.scalars(
-            select(f.body)
-            .where(f.source == "live", f.ts < cutoff, f.ts >= cutoff - 86400)
-            .order_by(*order)
-            .limit(PRIOR + 1)
-        ).all()
+        # Decode only the fields needed for the signature. Historical explanations
+        # and prediction sets never need to cross the database boundary here.
+        previous = (
+            conn.execute(
+                select(
+                    f.body["policy"].as_string().label("policy"),
+                    f.body["identity"].label("identity"),
+                    f.body["src"].as_string().label("src"),
+                    f.body["dst"].as_string().label("dst"),
+                    f.body["proto"].as_string().label("proto"),
+                    f.body["port"].as_integer().label("port"),
+                    f.body["model"].as_string().label("model"),
+                )
+                .where(f.source == "live", f.ts < cutoff, f.ts >= cutoff - 86400)
+                .order_by(*order)
+                .limit(PRIOR + 1)
+            )
+            .mappings()
+            .all()
+        )
     return group(
         current[:CURRENT],
         previous[:PRIOR],

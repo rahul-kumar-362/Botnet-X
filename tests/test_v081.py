@@ -30,7 +30,7 @@ from scripts.preflight08 import backup_db
 class LaunchChecks(unittest.TestCase):
     def test_launcher_and_dashboard_versions(self):
         app = monitor.APP
-        cmd = (app / "launch-v08.cmd").read_text(encoding="ascii")
+        cmd = (app / "launch-v09.cmd").read_text(encoding="ascii")
         self.assertIn("Botnet-X " + VERSION, cmd)
         self.assertIn("runpy.run_module('scripts.preflight08'", cmd)
         self.assertIn('pushd "%root%"', cmd)

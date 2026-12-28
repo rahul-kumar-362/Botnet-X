@@ -92,6 +92,14 @@ def trial():
                     groups = report["groups"]
                     members = [m[0] for g in groups for m in g["members"]]
                     assert len(members) == len(set(members)) == CURRENT
+                    ids = [
+                        i
+                        for lane in report["lanes"]
+                        for bundle in lane["bundles"]
+                        for i in bundle
+                    ]
+                    assert sorted(ids) == list(range(len(groups)))
+                    assert sum(lane["rows"] for lane in report["lanes"]) == CURRENT
                     extra = sum(i > n for i in members)
                     assert len(groups) == CURRENT - extra
                     assert sum(g["counts"]["rows"] for g in groups) == CURRENT
