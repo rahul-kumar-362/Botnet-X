@@ -1,0 +1,27 @@
+{
+  "sha256": "5e8e3521b8467dec4ebb4f82f02766a9a2e43979f517a5196abc80c56b6d4e5d",
+  "files": [
+    "assets07/real.npz",
+    "assets07/synthetic.npz",
+    "assets07/stress.npz",
+    "lab07/__init__.py",
+    "lab07/audit.py",
+    "lab07/prepare.py",
+    "lab07/fit.py",
+    "lab07/generate.py",
+    "lab07/benchmark.py",
+    "lab07/compare.py",
+    "lab07/summary.py",
+    "lab07/probes.py",
+    "lab07/check.py",
+    "core/__init__.py",
+    "core/model.py",
+    "core/compat.py",
+    "core/schema.py",
+    "core/loader.py",
+    "training/__init__.py",
+    "training/dataset.py",
+    "training/portable.py",
+    "training/run.py"
+  ]
+}

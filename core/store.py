@@ -1,6 +1,8 @@
 """Single-writer incident store. SQLite for one machine, PostgreSQL for persistent installs."""
 
 import time
+from contextlib import contextmanager
+from copy import copy
 from threading import RLock
 
 from sqlalchemy import (
@@ -14,6 +16,10 @@ from sqlalchemy import (
     Table,
     UniqueConstraint,
     create_engine,
+    case,
+    cast,
+    literal_column,
+    BigInteger,
     delete,
     event,
     func,
@@ -83,8 +89,76 @@ audit = Table(
 )
 
 
+def traffic_series(c, where, anchor):
+    """Hourly totals in 5s bins. Keep older policies separate. Bound response size."""
+    from core.live import CAPTURE_POLICY
+
+    offset = (flows.c.ts - (anchor - 3600)) / 5
+    bucket = cast(
+        func.floor(offset) if c.dialect.name == "postgresql" else offset, Integer
+    )
+    current = case((flows.c.body["policy"].as_string() == CAPTURE_POLICY, 1), else_=0)
+    size = func.coalesce(cast(flows.c.body["bytes"].as_string(), BigInteger), 0)
+    alert = flows.c.body["alert"].as_boolean()
+    query = (
+        select(
+            bucket,
+            current,
+            func.count(),
+            func.sum(size),
+            func.sum(case((alert, 1), else_=0)),
+            func.sum(case((alert, size), else_=0)),
+        )
+        .where(*where)
+        .group_by(literal_column("1"), literal_column("2"))
+    )
+    return [
+        [min(719, index), policy, int(n), int(volume), int(flagged), int(flag_bytes)]
+        for index, policy, n, volume, flagged, flag_bytes in c.execute(query)
+    ]
+
+
 class Conflict(Exception):
     pass
+
+
+def read_view(c):
+    """Pin multi-query reports to one committed view, including SQLite legacy mode."""
+    if c.dialect.name == "postgresql":
+        c.execution_options(isolation_level="REPEATABLE READ")
+    elif (
+        c.dialect.name == "sqlite" and not c.connection.driver_connection.in_transaction
+    ):
+        c.exec_driver_sql("BEGIN")
+
+
+@contextmanager
+def live_state(source, flow, detector):
+    """Undo live rule state on failed SQL or commit. Caller holds the writer lock."""
+    if source != "live" or not getattr(detector, "live", False):
+        yield
+        return
+    tracker = detector.capture_tracker
+    clock = detector.clock
+    src = str(flow.src)
+    keys = [src]
+    if src not in tracker.hist and len(tracker.hist) >= 4096:
+        keys.append(min(tracker.last_ts, key=tracker.last_ts.get))
+    saved = [
+        (m, k, copy(m.get(k)))
+        for m in (tracker.hist, tracker.udp_hist, tracker.risk, tracker.last_ts)
+        for k in keys
+    ]
+    try:
+        yield
+    except BaseException:
+        detector.clock = clock
+        for m, k, value in saved:
+            if value is None:
+                m.pop(k, None)
+            else:
+                m[k] = value
+        raise
 
 
 class Store:
@@ -101,7 +175,7 @@ class Store:
         metadata.create_all(self.db)
 
     def ingest(self, source, flow, detector):
-        with self.lock, self.db.begin() as c:
+        with self.lock, live_state(source, flow, detector), self.db.begin() as c:
             prev = c.execute(
                 select(flows.c.id, flows.c.case_id).where(
                     flows.c.source == source, flows.c.uid == flow.uid
@@ -258,7 +332,25 @@ class Store:
 
     def review(self, uid, label, version, actor):
         with self.lock, self.db.begin() as c:
-            return validation.set_review(c, flows, reviews, uid, label, version, actor)
+            result = validation.set_review(
+                c, flows, reviews, uid, label, version, actor
+            )
+            fid, cid = c.execute(
+                select(flows.c.id, flows.c.case_id).where(
+                    flows.c.source == "live", flows.c.uid == uid
+                )
+            ).one()
+            c.execute(
+                insert(audit).values(
+                    source="live",
+                    ts=result["ts"],
+                    case_id=cid,
+                    actor=actor,
+                    action="Observation review",
+                    note=f"Flow {fid} · {label} · revision {result['version']}",
+                )
+            )
+            return result
 
     def timeline(self, cid):
         self.expire_plans()
@@ -297,9 +389,17 @@ class Store:
         if source == "live":
             self.expire_plans()
         with self.db.connect() as c:
-            end = c.scalar(select(func.max(flows.c.ts)).where(flows.c.source == source))
-            anchor = time.time() if source == "live" else end or time.time()
-            where = (flows.c.source == source, flows.c.ts >= anchor - 3600)
+            read_view(c)
+            now = time.time()
+            latest = select(func.max(flows.c.ts)).where(flows.c.source == source)
+            if source == "live":
+                latest = latest.where(flows.c.ts <= now)
+            end = c.scalar(latest)
+            anchor = now if source == "live" else end or now
+            where = (
+                flows.c.source == source,
+                flows.c.ts.between(anchor - 3600, anchor),
+            )
             items = [
                 dict(x.body, case_id=x.case_id)
                 for x in c.execute(
@@ -331,13 +431,15 @@ class Store:
                     .limit(100)
                 ).mappings()
             ]
-            total = c.scalar(select(func.count()).select_from(flows).where(*where))
+            series = traffic_series(c, where, anchor)
+            total = sum(bin[2] for bin in series)
             review_summary = None
             if source == "live":
                 validation.annotate(c, reviews, items)
                 validation.annotate(c, reviews, [x["latest"] for x in incidents])
                 review_summary = validation.summary(c, reviews, model_id)
             return dict(
+                series=series,
                 validation=review_summary,
                 events=items,
                 incidents=incidents,

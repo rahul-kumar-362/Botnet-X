@@ -61,6 +61,8 @@ import {
   localRange,
   shadowLabel,
 } from "./data";
+import { Experiments } from "./experiments";
+import { ResearchComparison } from "./research";
 import { Traffic, Donut, Spark } from "./charts";
 import {
   Apps,
@@ -78,12 +80,14 @@ import {
   assessmentText,
 } from "./live";
 import "./style.css";
+import { ReviewDesk } from "./desk";
 import "./live.css";
 const pages = [
   "Overview",
   "Incidents",
   "Traffic",
   "Devices",
+  "Review desk",
   "Network map",
   "Response",
   "Model lab",
@@ -96,6 +100,7 @@ const icons = [
   ShieldAlert,
   Activity,
   Monitor,
+  Inbox,
   Network,
   ShieldCheck,
   FlaskConical,
@@ -220,6 +225,7 @@ function App() {
   const [labels, setLabels] = useState<Labels>({});
   const [chosenApp, setChosenApp] = useState("");
   const { source, anchor, role } = data;
+  const [revision, bump] = useState(0);
   const currentPolicy = source === "live" ? data.capture_policy : null;
   const currentOnly = Boolean(currentPolicy && !showEarlier);
   const earlierEvents = currentPolicy
@@ -377,8 +383,16 @@ function App() {
   }
   useEffect(() => {
     if (source !== "demo" && !modal) {
-      const t = setInterval(() => refresh(), 5000);
-      return () => clearInterval(t);
+      let stopped = false;
+      async function tick() {
+        await refresh();
+        if (!stopped) t = window.setTimeout(tick, 5000);
+      }
+      let t = window.setTimeout(tick, 5000);
+      return () => {
+        stopped = true;
+        window.clearTimeout(t);
+      };
     }
   }, [source, key, modal]);
   function openModal(name: string) {
@@ -468,6 +482,7 @@ function App() {
       label,
     });
     if (actionId !== interaction.current) return;
+    bump((v) => v + 1);
     const apply = (event: EventRow) =>
       event.uid === r.uid ? { ...event, review } : event;
     setFlow((previous) => (previous ? apply(previous) : previous));
@@ -619,7 +634,7 @@ function App() {
           <History size={16} />
           <div>
             <b>
-              {caseId(h.case_id)} · {h.action}
+              {h.case_id ? caseId(h.case_id) : "Live flow"} · {h.action}
             </b>
             <small>
               {date(h.ts)} · {h.actor}
@@ -738,6 +753,12 @@ function App() {
         <small>
           {date(r.ts)} · {r.proto} · {bytes(r.bytes)} · {r.collector}
         </small>
+        {r.forward_packets != null && r.reverse_packets != null && (
+          <small>
+            {r.forward_packets} forward packets · {r.reverse_packets} reverse
+            packets · {r.duration_s?.toFixed(3)} s observed
+          </small>
+        )}
         {r.identity && (
           <div className="evidenceIdentity">
             <b>
@@ -789,7 +810,7 @@ function App() {
             ))}
           </>
         )}
-        {source === "live" && r.assessment && r.uid && (
+        {source === "live" && (r.reviewable || r.assessment) && r.uid && (
           <ReviewBox
             key={r.uid}
             event={r}
@@ -903,7 +924,7 @@ function App() {
             const Icon = icons[i];
             return (
               <React.Fragment key={p}>
-                {[0, 4, 7].includes(i) && (
+                {[0, 4, 8].includes(i) && (
                   <div className="group">
                     {i === 0 ? "Monitor" : i === 4 ? "Investigate" : "System"}
                   </div>
@@ -1021,6 +1042,12 @@ function App() {
               (source === "live" && page === "Model lab")
                 ? timeWindow
                 : null}
+              {page === "Overview" && source !== "replay" && !mask && (
+                <button className="btn" onClick={() => go("Review desk")}>
+                  <Inbox />
+                  Review groups
+                </button>
+              )}
               {page === "Overview" && (
                 <button
                   className="btn primary"
@@ -1053,11 +1080,19 @@ function App() {
                         ? "Finishing queued observations."
                         : ""}
                 {hasLoss(health) &&
-                  " Coverage may be incomplete. Review queue drops and delivery in Overview."}
+                  " Coverage may be incomplete. Review skipped frames, queue drops and delivery in Overview."}
                 {health.diagnostic_error &&
                   " Diagnostic file write failed. Check disk space."}
               </div>
             )}
+          {stale && health?.phase === "running" && !health.stale && (
+            <div role="status" className="warning">
+              <Radio />
+              Sensor heartbeat received. No recent flows in the last two
+              minutes. If traffic is expected, check the selected adapter and
+              collector counters.
+            </div>
+          )}
           {source === "live" && stale && !health && (
             <div className="warning">
               <Radio />
@@ -1066,8 +1101,47 @@ function App() {
               <button onClick={() => openModal("help")}>Setup guide</button>
             </div>
           )}
-          {currentPolicy &&
-            (earlierEvents > 0 || earlierCases > 0 || showEarlier) && (
+          {data.disk?.low && (
+            <div className="warning" role="alert">
+              <TriangleAlert />
+              Low disk space · {data.disk.free_mib} MiB free. Pause capture
+              before the disk fills. Verify a backup before pruning old records.
+            </div>
+          )}
+          {source === "live" && data.shadow_health?.waiting && (
+            <div className="warning" role="alert">
+              <TriangleAlert />
+              Shadow AI unavailable. Rules continue.{" "}
+              {data.shadow_health.failures} scoring errors ·{" "}
+              {data.shadow_health.skipped} skipped since server start. The next
+              eligible flow after a 60-second pause retries scoring.
+            </div>
+          )}
+          {page === "Review desk" &&
+            (source === "replay" ? (
+              <section className="panel pad">
+                Switch to Live sensor for retained traffic or Demo for an
+                example.
+              </section>
+            ) : mask ? (
+              <section className="panel pad">
+                Private connection groups are hidden in presentation mode.
+              </section>
+            ) : (
+              <ReviewDesk
+                key={source + role}
+                demo={source === "demo"}
+                token={key}
+                open={openReview}
+                revision={revision}
+              />
+            ))}
+          {page !== "Review desk" &&
+            currentPolicy &&
+            (earlierEvents > 0 ||
+              earlierCases > 0 ||
+              data.series?.some(([, current, n]) => !current && n > 0) ||
+              showEarlier) && (
               <div className="policyHistory">
                 <span>
                   {showEarlier
@@ -1114,16 +1188,19 @@ function App() {
               <ChevronRight size={18} />
             </button>
           )}
-          {source !== "demo" && data.server_version !== "0.5.0" && (
+          {source !== "demo" && data.server_version !== "0.11.0" && (
             <div className="warning">
               This dashboard and its server are different versions. Check the
               installation before reviewing responses.
             </div>
           )}
-          {data.total > 1000 && (
+          {page !== "Review desk" && data.total > 1000 && (
             <div className="warning">
-              Traffic and topology use the latest 1,000 of {data.total} hourly
-              observations.
+              Cards, tables, app filters and topology use the latest 1,000 of{" "}
+              {data.total.toLocaleString()} hourly observations.{" "}
+              {data.series
+                ? "The unfiltered activity chart includes the full selected period."
+                : "Chart limited to this sample."}
             </div>
           )}
           {page === "Overview" && (
@@ -1170,7 +1247,13 @@ function App() {
                 </p>
               )}
               <div className="charts">
-                <Traffic events={events} anchor={anchor} minutes={minutes} />
+                <Traffic
+                  series={data.series}
+                  currentOnly={currentOnly}
+                  events={events}
+                  anchor={anchor}
+                  minutes={minutes}
+                />
                 <Donut
                   items={active}
                   pick={(l) => {
@@ -1258,7 +1341,13 @@ function App() {
               {source === "live" && data.rhythms && (
                 <PatternReview patterns={data.rhythms} mask={mask} ip={ip} />
               )}
-              <Traffic events={appEvents} anchor={anchor} minutes={minutes} />
+              <Traffic
+                series={chosenApp ? undefined : data.series}
+                currentOnly={currentOnly}
+                events={appEvents}
+                anchor={anchor}
+                minutes={minutes}
+              />
               <section className="panel">
                 <div className="panelhead">
                   {find}
@@ -1518,7 +1607,7 @@ function App() {
                 data.history.filter((h) =>
                   search(
                     [
-                      caseId(h.case_id),
+                      h.case_id ? caseId(h.case_id) : "Live flow",
                       h.action,
                       h.actor,
                       mask ? "" : h.note,
@@ -1530,6 +1619,26 @@ function App() {
           )}
           {page === "Model lab" && (
             <>
+              <Experiments
+                key={source + role + String(mask)}
+                canRun={
+                  source === "live" &&
+                  (role === "admin" || role === "analyst") &&
+                  !mask
+                }
+                count={health?.diagnostics || 0}
+                evaluate={() => api("lab07/compare", key, {})}
+              />
+              {source !== "demo" && (
+                <details className="panel pad">
+                  <summary
+                    style={{ cursor: "pointer", color: "var(--accent)" }}
+                  >
+                    Previous experiments · v0.6
+                  </summary>
+                  <ResearchComparison />
+                </details>
+              )}
               {source === "live" && data.validation && (
                 <ValidationLab
                   events={events}
@@ -1668,8 +1777,37 @@ function App() {
             <section className="panel pad">
               <h2>Workspace settings</h2>
               <div className="pair">
-                Console version<b>0.5.0 · Local preview</b>
+                Console version<b>0.11.0 · Local pilot</b>
               </div>
+              {source !== "demo" && (
+                <div className="pair">
+                  Local storage
+                  <b>
+                    {data.disk
+                      ? data.disk.free_mib.toLocaleString() +
+                        " MiB free" +
+                        (data.disk.database_bytes === null
+                          ? ""
+                          : " · SQLite and WAL " +
+                            bytes(data.disk.database_bytes))
+                      : "Unavailable"}
+                  </b>
+                </div>
+              )}
+              {source === "live" && data.shadow_health && (
+                <div className="pair">
+                  Shadow AI since server start
+                  <b>
+                    {!data.shadow_health.enabled
+                      ? "Rules only"
+                      : data.shadow_health.waiting
+                        ? "Retry pending"
+                        : "Loaded"}{" "}
+                    · {data.shadow_health.failures} errors ·{" "}
+                    {data.shadow_health.skipped} skipped
+                  </b>
+                </div>
+              )}
               <div className="pair">
                 Dark appearance
                 <button className="btn" onClick={() => setDark(!dark)}>

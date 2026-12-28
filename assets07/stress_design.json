@@ -1,0 +1,27 @@
+{
+  "initial_shared_distinct": 96407,
+  "initial_shared_overlaps": 1,
+  "meaning": "Hypothetical metadata under assumed state templates. No threat labels. Within-state redraws for diversity alter relative frequencies of short cases.",
+  "redraws": 4637,
+  "rows": 100000,
+  "sources": {
+    "CTU-13": 25042,
+    "IoT-23": 25040,
+    "ToN-IoT": 25039,
+    "assumed": 24879
+  },
+  "states": {
+    "datagram": 22736,
+    "partial": 26420,
+    "refused": 12000,
+    "responded": 25965,
+    "unanswered": 12879
+  },
+  "unique_inputs": 100000,
+  "v06_counts": {
+    "datagram": 309,
+    "partial": 634,
+    "responded": 178,
+    "unanswered": 879
+  }
+}

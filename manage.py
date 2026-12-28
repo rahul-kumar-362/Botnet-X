@@ -6,7 +6,41 @@ from pathlib import Path
 import sqlite3
 from contextlib import closing
 import time
-from core.store import Store
+from core.store import Store, flows, reviews
+from sqlalchemy import create_engine, func, select
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import SQLAlchemyError
+
+
+def preview_prune(engine, source, before):
+    pred = (flows.c.source == source, flows.c.ts < before)
+    with engine.connect() as conn:
+        n = conn.scalar(select(func.count()).select_from(flows).where(*pred))
+        labelled = (
+            conn.scalar(
+                select(func.count())
+                .select_from(reviews)
+                .where(reviews.c.uid.in_(select(flows.c.uid).where(*pred)))
+            )
+            if source == "live"
+            else 0
+        )
+    return n, labelled
+
+
+def preview_engine(url):
+    config = make_url(url)
+    if config.get_backend_name() == "sqlite":
+        path = Path(config.database or "")
+        if not path.is_file():
+            raise SystemExit("Missing local database. Check the working folder.")
+        return create_engine(
+            "sqlite://",
+            creator=lambda: sqlite3.connect(
+                path.resolve().as_uri() + "?mode=ro", uri=True
+            ),
+        )
+    return create_engine(config)
 
 
 def backup(src, dst):
@@ -49,14 +83,31 @@ if __name__ == "__main__":
     if args.cmd == "prune":
         if args.days < 1:
             p.error("Minimum retention is one day")
-        if not args.apply:
+        url = os.getenv("BX_DATABASE_URL", "sqlite:///data/console.db")
+        cutoff = time.time() - args.days * 86400
+        engine = preview_engine(url)
+        try:
+            n, labels = preview_prune(engine, args.source, cutoff)
+        except SQLAlchemyError:
             raise SystemExit(
-                "No deletion performed. Back up first and pass --apply to delete older flow records. Incident summaries and audit logs remain."
-            )
-        db = Store(os.getenv("BX_DATABASE_URL", "sqlite:///data/console.db"))
+                "Cannot read the database. Check your configuration. No changes made."
+            ) from None
+        finally:
+            engine.dispose()
         print(
-            "Removed flow rows:", db.prune(args.source, time.time() - args.days * 86400)
+            f"{args.source} older than {args.days} day(s) | {n} flow rows | {labels} review records"
         )
+        print("Incident summaries and audit entries remain. The file may not shrink.")
+        if not args.apply:
+            print(
+                "Preview only. Back up first. Use --apply only if deletion is intended."
+            )
+        elif n:
+            db = Store(url)
+            try:
+                print("Removed flow rows:", db.prune(args.source, cutoff))
+            finally:
+                db.db.dispose()
     elif os.getenv("BX_DATABASE_URL"):
         p.error("For a custom database, use its native backup tools.")
     elif args.cmd == "backup":

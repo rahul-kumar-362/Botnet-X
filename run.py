@@ -10,7 +10,7 @@ if __name__ == "__main__":
     p.add_argument("--container", action="store_true")
     p.add_argument("--no-browser", action="store_true")
     args = p.parse_args()
-    if not Path("web/dist/index.html").exists():
+    if not (Path(__file__).resolve().parent / "web/dist/index.html").exists():
         raise SystemExit(
             "Build the UI first. Run npm ci and npm run build inside web/."
         )

@@ -1,0 +1,306 @@
+{
+  "cutoff": 0.5,
+  "features": [
+    "protocol",
+    "port",
+    "seconds",
+    "packets"
+  ],
+  "format": "bx08-transfer-v1",
+  "results": {
+    "CTU-13": {
+      "distinct": 5524,
+      "excluded": 5541,
+      "labelled": 11224,
+      "pooled": {
+        "fit": {
+          "CIC-IDS-2017": 399221,
+          "IoT-23": 51052,
+          "ToN-IoT": 79965
+        },
+        "observations": {
+          "All": {
+            "detected": 293,
+            "false_alarms": 2860,
+            "negative": 4704,
+            "positive": 979
+          },
+          "TCP": {
+            "detected": 293,
+            "false_alarms": 2817,
+            "negative": 3765,
+            "positive": 923
+          },
+          "UDP": {
+            "detected": 0,
+            "false_alarms": 43,
+            "negative": 939,
+            "positive": 56
+          }
+        },
+        "unique": {
+          "All": {
+            "detected": 293,
+            "false_alarms": 2736,
+            "negative": 4565,
+            "positive": 959
+          },
+          "TCP": {
+            "detected": 293,
+            "false_alarms": 2695,
+            "negative": 3638,
+            "positive": 904
+          },
+          "UDP": {
+            "detected": 0,
+            "false_alarms": 41,
+            "negative": 927,
+            "positive": 55
+          }
+        }
+      },
+      "rows": 5683,
+      "single": {
+        "fit": {
+          "CIC-IDS-2017": 399221
+        },
+        "observations": {
+          "All": {
+            "detected": 49,
+            "false_alarms": 675,
+            "negative": 4704,
+            "positive": 979
+          },
+          "TCP": {
+            "detected": 49,
+            "false_alarms": 675,
+            "negative": 3765,
+            "positive": 923
+          },
+          "UDP": {
+            "detected": 0,
+            "false_alarms": 0,
+            "negative": 939,
+            "positive": 56
+          }
+        },
+        "unique": {
+          "All": {
+            "detected": 49,
+            "false_alarms": 671,
+            "negative": 4565,
+            "positive": 959
+          },
+          "TCP": {
+            "detected": 49,
+            "false_alarms": 671,
+            "negative": 3638,
+            "positive": 904
+          },
+          "UDP": {
+            "detected": 0,
+            "false_alarms": 0,
+            "negative": 927,
+            "positive": 55
+          }
+        }
+      }
+    },
+    "IoT-23": {
+      "distinct": 50968,
+      "excluded": 205703,
+      "labelled": 384566,
+      "pooled": {
+        "fit": {
+          "CIC-IDS-2017": 399209,
+          "CTU-13": 5579,
+          "ToN-IoT": 80013
+        },
+        "observations": {
+          "All": {
+            "detected": 137268,
+            "false_alarms": 21820,
+            "negative": 41429,
+            "positive": 137434
+          },
+          "TCP": {
+            "detected": 137268,
+            "false_alarms": 20632,
+            "negative": 21301,
+            "positive": 137410
+          },
+          "UDP": {
+            "detected": 0,
+            "false_alarms": 1188,
+            "negative": 20128,
+            "positive": 24
+          }
+        },
+        "unique": {
+          "All": {
+            "detected": 23649,
+            "false_alarms": 12531,
+            "negative": 27167,
+            "positive": 23801
+          },
+          "TCP": {
+            "detected": 23649,
+            "false_alarms": 12263,
+            "negative": 12911,
+            "positive": 23778
+          },
+          "UDP": {
+            "detected": 0,
+            "false_alarms": 268,
+            "negative": 14256,
+            "positive": 23
+          }
+        }
+      },
+      "rows": 178863,
+      "single": {
+        "fit": {
+          "CIC-IDS-2017": 399209
+        },
+        "observations": {
+          "All": {
+            "detected": 98640,
+            "false_alarms": 1583,
+            "negative": 41429,
+            "positive": 137434
+          },
+          "TCP": {
+            "detected": 98640,
+            "false_alarms": 1583,
+            "negative": 21301,
+            "positive": 137410
+          },
+          "UDP": {
+            "detected": 0,
+            "false_alarms": 0,
+            "negative": 20128,
+            "positive": 24
+          }
+        },
+        "unique": {
+          "All": {
+            "detected": 571,
+            "false_alarms": 676,
+            "negative": 27167,
+            "positive": 23801
+          },
+          "TCP": {
+            "detected": 571,
+            "false_alarms": 676,
+            "negative": 12911,
+            "positive": 23778
+          },
+          "UDP": {
+            "detected": 0,
+            "false_alarms": 0,
+            "negative": 14256,
+            "positive": 23
+          }
+        }
+      }
+    },
+    "ToN-IoT": {
+      "distinct": 79829,
+      "excluded": 68251,
+      "labelled": 203591,
+      "pooled": {
+        "fit": {
+          "CIC-IDS-2017": 399596,
+          "CTU-13": 5715,
+          "IoT-23": 51172
+        },
+        "observations": {
+          "All": {
+            "detected": 21510,
+            "false_alarms": 279,
+            "negative": 22252,
+            "positive": 113088
+          },
+          "TCP": {
+            "detected": 21510,
+            "false_alarms": 279,
+            "negative": 11401,
+            "positive": 106674
+          },
+          "UDP": {
+            "detected": 0,
+            "false_alarms": 0,
+            "negative": 10851,
+            "positive": 6414
+          }
+        },
+        "unique": {
+          "All": {
+            "detected": 17693,
+            "false_alarms": 247,
+            "negative": 19245,
+            "positive": 60584
+          },
+          "TCP": {
+            "detected": 17693,
+            "false_alarms": 247,
+            "negative": 11334,
+            "positive": 56149
+          },
+          "UDP": {
+            "detected": 0,
+            "false_alarms": 0,
+            "negative": 7911,
+            "positive": 4435
+          }
+        }
+      },
+      "rows": 135340,
+      "single": {
+        "fit": {
+          "CIC-IDS-2017": 399596
+        },
+        "observations": {
+          "All": {
+            "detected": 80137,
+            "false_alarms": 280,
+            "negative": 22252,
+            "positive": 113088
+          },
+          "TCP": {
+            "detected": 80137,
+            "false_alarms": 280,
+            "negative": 11401,
+            "positive": 106674
+          },
+          "UDP": {
+            "detected": 0,
+            "false_alarms": 0,
+            "negative": 10851,
+            "positive": 6414
+          }
+        },
+        "unique": {
+          "All": {
+            "detected": 29929,
+            "false_alarms": 266,
+            "negative": 19245,
+            "positive": 60584
+          },
+          "TCP": {
+            "detected": 29929,
+            "false_alarms": 266,
+            "negative": 11334,
+            "positive": 56149
+          },
+          "UDP": {
+            "detected": 0,
+            "false_alarms": 0,
+            "negative": 7911,
+            "positive": 4435
+          }
+        }
+      }
+    }
+  }
+}

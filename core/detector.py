@@ -1,6 +1,8 @@
 """Convert validated observations into evidence. No firewall or network writes."""
 
 import math
+import json
+import logging
 import time
 from collections import deque
 from ipaddress import IPv4Address, ip_address
@@ -177,6 +179,8 @@ NAMES = {
     "beaconing": "Periodic connections",
     "port_sweep": "Port sweep",
     "host_fanout": "Host fan-out",
+    "udp_fanout": "UDP host fan-out",
+    "udp_sweep": "UDP port sweep",
     "slow_http": "Repeated slow connections",
     "exfil_spike": "Outbound volume spike",
 }
@@ -191,6 +195,17 @@ class Detector:
         self.watch = watch or set()
         self.peers = deque(maxlen=4096)
         self.clock = 0.0
+        self.shadow_failures = 0
+        self.shadow_skipped = 0
+        self.shadow_retry = 0.0
+
+    def shadow_health(self):
+        return dict(
+            enabled=self.engine is not None,
+            failures=self.shadow_failures,
+            skipped=self.shadow_skipped,
+            waiting=self.shadow_retry > 0,
+        )
 
     def score(self, flow):
         f = flow.features
@@ -291,14 +306,28 @@ class Detector:
         f, src, dst = flow.features, row["src"], row["dst"]
         if self.live and flow.identity:
             row["identity"] = flow.identity.model_dump(mode="json", exclude_none=True)
-        state = flow.capture_state or "partial"
+        if self.live:
+            row["forward_packets"] = int(f["fwd_pkts"])
+            row["reverse_packets"] = int(f["bwd_pkts"])
+            row["duration_s"] = float(f["duration"])
+        state = flow.capture_state or ("datagram" if flow.proto == "UDP" else "partial")
         signals = {}
         flags, reasons, context = self.capture_tracker.assess(
-            src, dst, self.clock, f, state, observed=flow.ts, details=signals
+            src,
+            dst,
+            self.clock,
+            f,
+            state,
+            observed=flow.ts,
+            details=signals,
+            proto=flow.proto,
+            gap=flow.capture_gap,
         )
         if signals:
             row["signals"] = signals
-        rule, rule_reasons, rule_context = capture_rules(f, flow.proto, state)
+        rule, rule_reasons, rule_context = (
+            ("", [], []) if flow.capture_gap else capture_rules(f, flow.proto, state)
+        )
         reasons.extend(rule_reasons)
         context.extend(rule_context)
         if flow.capture_gap:
@@ -316,6 +345,9 @@ class Detector:
         score = round(risk * 100)
         if name:
             score = max(score, 90 if name == "Watchlist match" else 75 if rule else 55)
+            if flags and not rule and name != "Watchlist match":
+                # Repetition increases evidence of spread, not certainty of malware.
+                score = min(score, 69)
         row.update(
             policy=CAPTURE_POLICY,
             capture_state=state,
@@ -323,45 +355,28 @@ class Detector:
             context=context,
         )
         if self.engine is not None and flow.collector != "zeek":
-            b = self.engine.b
-            # Compare exactly the same TCP window twice. Only the legacy
-            # model input gets first-packet flags. Rules and SHAP use full counts.
-            paired = (
-                flow.first_flags is not None
-                and b["report"].get("source") == "CIC-IDS-2017"
-            )
-            candidate = first_packet_features(f, flow.first_flags) if paired else f
-            inputs = [f]
-            if paired and candidate != f:
-                inputs.append(candidate)
-            first_idx = len(inputs) - 1
-            if paired:
-                adjusted = sample_spreads(candidate)
-                if adjusted != candidate:
-                    inputs.append(adjusted)
-            X = pd.DataFrame(inputs)[b["features"]]
-            scores = model.gate(b, X)
-            g = scores[0]
-            if paired:
-                row["first_packet_assessment"] = category(scores[first_idx])
-                row["spread_assessment"] = category(scores[-1])
-                row["flag_input_changed"] = candidate != f
-            k = int(g["proba"].argmax())
-            row.update(
-                model=b["report"]["id"],
-                model_mode="shadow",
-                shadow_status=g["status"],
-                p=g["ood_pval"],
-                confidence=float(g["proba"][k]),
-                top_class=b["class_names"][k],
-                prediction_set=g.get("set_classes", []),
-                outside_reference=bool(g.get("ood_triggered", False)),
-            )
-            if name or g["status"] != "known" or k != 0:
-                _, contrib = model.explain(b, X.iloc[:1])
-                row["shap"] = sorted(
-                    contrib.items(), key=lambda item: abs(item[1]), reverse=True
-                )[:5]
+            # Do not let failed optional inference roll back a rule decision.
+            if self.live and time.monotonic() < self.shadow_retry:
+                self.shadow_skipped += 1
+                row["shadow_error"] = True
+            else:
+                try:
+                    extra = self._shadow(flow, name)
+                    json.dumps(extra, allow_nan=False)
+                except Exception as exc:
+                    if not self.live:
+                        raise
+                    logging.getLogger(__name__).warning(
+                        "Shadow scoring paused for 60s (%s)", type(exc).__name__
+                    )
+                    self.shadow_failures += 1
+                    self.shadow_retry = time.monotonic() + 60
+                    row["shadow_error"] = True
+                else:
+                    self.shadow_retry = 0.0
+                    row.update(extra)
+            if row.get("shadow_error"):
+                context.append("Shadow scoring unavailable. Rules were evaluated.")
         return dict(
             **row,
             risk=score,
@@ -371,3 +386,46 @@ class Detector:
             flags=flags,
             rule=rule,
         )
+
+    def _shadow(self, flow, name):
+        f = flow.features
+        row = {}
+        b = self.engine.b
+        # Compare exactly the same TCP window twice. Only the legacy
+        # model input gets first-packet flags. Rules and SHAP use full counts.
+        paired = (
+            flow.first_flags is not None and b["report"].get("source") == "CIC-IDS-2017"
+        )
+        candidate = first_packet_features(f, flow.first_flags) if paired else f
+        inputs = [f]
+        if paired and candidate != f:
+            inputs.append(candidate)
+        first_idx = len(inputs) - 1
+        if paired:
+            adjusted = sample_spreads(candidate)
+            if adjusted != candidate:
+                inputs.append(adjusted)
+        X = pd.DataFrame(inputs)[b["features"]]
+        scores = model.gate(b, X)
+        g = scores[0]
+        if paired:
+            row["first_packet_assessment"] = category(scores[first_idx])
+            row["spread_assessment"] = category(scores[-1])
+            row["flag_input_changed"] = candidate != f
+        k = int(g["proba"].argmax())
+        row.update(
+            model=b["report"]["id"],
+            model_mode="shadow",
+            shadow_status=g["status"],
+            p=g["ood_pval"],
+            confidence=float(g["proba"][k]),
+            top_class=b["class_names"][k],
+            prediction_set=g.get("set_classes", []),
+            outside_reference=bool(g.get("ood_triggered", False)),
+        )
+        if name or g["status"] != "known" or k != 0:
+            _, contrib = model.explain(b, X.iloc[:1])
+            row["shap"] = sorted(
+                contrib.items(), key=lambda item: abs(item[1]), reverse=True
+            )[:5]
+        return row

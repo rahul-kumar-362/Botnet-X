@@ -1,0 +1,138 @@
+{
+  "before_dedup": 2085856,
+  "conflicting_rows_removed": 25648,
+  "conflicting_shared_inputs": 6474,
+  "days": {
+    "friday": {
+      "counts": {
+        "excluded_attempted": 4067,
+        "excluded_invalid": 1,
+        "excluded_other_protocol": 470,
+        "rows": 547557
+      },
+      "labels": {
+        "BENIGN": 288544,
+        "Botnet": 736,
+        "Botnet - Attempted": 4067,
+        "DDoS": 95144,
+        "Portscan": 159066
+      }
+    },
+    "monday": {
+      "counts": {
+        "excluded_attempted": 0,
+        "excluded_invalid": 8,
+        "excluded_other_protocol": 397,
+        "rows": 371624
+      },
+      "labels": {
+        "BENIGN": 371624
+      }
+    },
+    "thursday": {
+      "counts": {
+        "excluded_attempted": 1997,
+        "excluded_invalid": 4,
+        "excluded_other_protocol": 470,
+        "rows": 362076
+      },
+      "labels": {
+        "BENIGN": 288172,
+        "Infiltration": 36,
+        "Infiltration - Attempted": 45,
+        "Infiltration - Portscan": 71767,
+        "Web Attack - Brute Force": 73,
+        "Web Attack - Brute Force - Attempted": 1292,
+        "Web Attack - SQL Injection": 13,
+        "Web Attack - SQL Injection - Attempted": 5,
+        "Web Attack - XSS": 18,
+        "Web Attack - XSS - Attempted": 655
+      }
+    },
+    "tuesday": {
+      "counts": {
+        "excluded_attempted": 39,
+        "excluded_invalid": 6,
+        "excluded_other_protocol": 434,
+        "rows": 322078
+      },
+      "labels": {
+        "BENIGN": 315106,
+        "FTP-Patator": 3972,
+        "FTP-Patator - Attempted": 12,
+        "SSH-Patator": 2961,
+        "SSH-Patator - Attempted": 27
+      }
+    },
+    "wednesday": {
+      "counts": {
+        "excluded_attempted": 5876,
+        "excluded_invalid": 9,
+        "excluded_other_protocol": 342,
+        "rows": 496641
+      },
+      "labels": {
+        "BENIGN": 319120,
+        "DoS GoldenEye": 7567,
+        "DoS GoldenEye - Attempted": 80,
+        "DoS Hulk": 158468,
+        "DoS Hulk - Attempted": 581,
+        "DoS Slowhttptest": 1740,
+        "DoS Slowhttptest - Attempted": 3368,
+        "DoS Slowloris": 3859,
+        "DoS Slowloris - Attempted": 1847,
+        "Heartbleed": 11
+      }
+    }
+  },
+  "duplicates_removed": 269865,
+  "partition": {
+    "calibration": {
+      "BENIGN": 79289,
+      "Bot": 147,
+      "DDoS": 19029,
+      "DoS GoldenEye": 1513,
+      "DoS Hulk": 19822,
+      "FTP-Patator": 794,
+      "PortScan": 13814,
+      "SSH-Patator": 592
+    },
+    "known": {
+      "BENIGN": 75402,
+      "Bot": 147,
+      "DDoS": 18850,
+      "DoS GoldenEye": 1514,
+      "DoS Hulk": 18850,
+      "FTP-Patator": 795,
+      "PortScan": 18850,
+      "SSH-Patator": 592
+    },
+    "monday": {
+      "BENIGN": 100000
+    },
+    "train": {
+      "BENIGN": 413725,
+      "Bot": 442,
+      "DDoS": 57086,
+      "DoS GoldenEye": 4540,
+      "DoS Hulk": 95081,
+      "FTP-Patator": 2383,
+      "PortScan": 24966,
+      "SSH-Patator": 1777
+    },
+    "unseen": {
+      "DoS Slowhttptest": 1729,
+      "DoS Slowloris": 3450,
+      "Heartbleed": 11,
+      "Infiltration": 36,
+      "Infiltration - Portscan": 24670,
+      "Web Attack - Brute Force": 73,
+      "Web Attack - SQL Injection": 13,
+      "Web Attack - XSS": 18
+    }
+  },
+  "retained": 1000000,
+  "sha256": "97fdb91d339e2d8cf5627f981b831e5e7e400b981c58181c451a38fd03c48883",
+  "source": "https://intrusion-detection.distrinet-research.be/CNS2022/Datasets/CICIDS2017_improved.zip",
+  "uncapped_unique": 1790343
+}

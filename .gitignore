@@ -31,3 +31,26 @@ eval/results.json
 .recovery/
 upload/
 live-baseline-*.jsonl
+/research-runs/
+*.npz
+*.ubj
+/shadow-v06/
+shadow-comparison-*.json
+
+/shadow-v07/
+v07-comparison-*.json
+/colab/Botnet-X-v07-Data.zip
+/published/
+/rebuilt/
+/kit/
+
+# Local release and diagnostic exports
+/Botnet-X-*.zip
+/Preview.html
+/SHA256SUMS.txt
+*.jsonl
+*.ndjson
+!examples/connections.ndjson
+access.json
+*.pem
+*.key

@@ -17,7 +17,7 @@ For browser regression testing start a disposable local instance on port 8765 wi
 python -m pip install playwright
 python -m playwright install chromium
 python capture.py --zeek examples/connections.ndjson
-python scripts/ui_test.py
+BX_DISPOSABLE=1 python scripts/ui_test.py
 ~~~
 
 The test writes to the replay workspace and expects an empty live workspace. It checks review actions, responsive navigation, permissions, replay and audit history.
@@ -54,3 +54,9 @@ The first release deliberately uses single-process ingestion and periodic refres
 3. Open the deployment URL shown by the completed job. Confirm the label is Demo mode. Repeat the manual workflow to refresh the published version.
 
 The workflow builds only web/dist-demo and does not start the API, publish training data or require a cloud API key. Normal commits do not republish the site.
+
+## Version 0.7
+
+Use scripts/build_colab07.py from the release root after validation to rebuild the training kit and matching notebook. Use scripts/bundle07.py to embed the checked aggregate results from assets07 and shadow-v07, then rebuild web and its standalone demo. For v0.11 use scripts/package08.py with the complete release inputs listed in its files() function. It will refuse to overwrite an existing release.
+
+For browser tests use two separate disposable working directories, with the release code on PYTHONPATH. In each, launch run.py --no-browser by absolute path, import examples/connections.ndjson with capture.py --zeek, and set BX_CHROME to a test Chromium executable if needed. Run scripts/ui07_test.py with BX_DISPOSABLE=1 against one fresh server and scripts/ui_test.py against another. Stop the first server before starting the second. These checks send synthetic heartbeats. Never use a real installation or credentials for them.

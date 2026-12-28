@@ -12,6 +12,9 @@ import httpx
 
 from core.attribution import interface_info
 from core.launcher import VERSION, sensor_key, server_status
+from core.windows_checks import run_checks
+
+APP = Path(__file__).resolve().parents[1]
 
 
 def choose_adapter(devices, routes):
@@ -43,7 +46,7 @@ def diagnostic_path():
 def launch():
     if sys.platform != "win32":
         raise SystemExit("Use run.py and capture.py separately outside Windows.")
-    if not Path("web/dist/index.html").is_file():
+    if not (APP / "web/dist/index.html").is_file():
         raise SystemExit("Run start.cmd once to build the console first.")
     with socket.socket() as check:
         reuse = check.connect_ex(("127.0.0.1", 8765)) == 0
@@ -62,15 +65,21 @@ def launch():
             "Verified Botnet-X console is open. Restart just the collector? [y/N] "
         ).strip().lower() not in ("y", "yes"):
             return 0
+    lookup_available = run_checks()
     from scapy.all import conf
 
     adapter = choose_adapter(conf.ifaces.values(), conf.route.routes)
     if not adapter:
         return 0
-    print(
-        "Optional app matching stores executable names with local TCP records and in raw exports."
-    )
-    apps = input("Enable Windows app matching? [y/N] ").strip().lower() in ("y", "yes")
+    apps = False
+    if lookup_available:
+        print(
+            "Optional app matching stores executable names with local TCP records and in raw exports."
+        )
+        apps = input("Enable Windows app matching? [y/N] ").strip().lower() in (
+            "y",
+            "yes",
+        )
     print(
         "Diagnostics save up to 2,000 flow summaries locally without IPs, apps or payloads."
     )
@@ -80,13 +89,12 @@ def launch():
     )
     print(f"Botnet-X {VERSION} | Keep the dashboard and collector windows open.")
     if diagnostics:
-        print(
-            "To compare this sample while monitoring, double-click diagnostics.cmd in the project folder."
-        )
+        print("At 2,000 rows, open Model lab > My sample > Compare this session.")
     server = None
     if not reuse:
         server = subprocess.Popen(
-            [sys.executable, "run.py"], creationflags=subprocess.CREATE_NEW_CONSOLE
+            [sys.executable, str(APP / "run.py")],
+            creationflags=subprocess.CREATE_NEW_CONSOLE,
         )
     with httpx.Client(trust_env=False, timeout=1) as client:
         for _ in range(1 if reuse else 120):
@@ -113,7 +121,7 @@ def launch():
     print(
         "Ctrl+C here stops collection. Then Ctrl+C in the server window stops the console."
     )
-    args = [sys.executable, "capture.py", "--iface", adapter]
+    args = [sys.executable, str(APP / "capture.py"), "--iface", adapter]
     if apps:
         args.append("--apps")
     if diagnostics:

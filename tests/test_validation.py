@@ -130,7 +130,7 @@ class ValidationTests(unittest.TestCase):
     def test_independent_assessment(self):
         row = dict(
             collector="scapy",
-            policy="capture-v2",
+            policy="capture-v3",
             model="demo",
             model_mode="shadow",
             shadow_status="known",

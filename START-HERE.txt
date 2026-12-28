@@ -1,0 +1,79 @@
+BOTNET-X 0.11.0   |   WINDOWS LOCAL PILOT
+=========================================
+
+First, extract the entire ZIP to a separate folder. Keep your old installation.
+Double-click Preview.html to try Review desk with example records. The preview
+does not connect to your network. The full console opens from launch-v11.cmd.
+
+If you already use v0.7 through v0.10
+-------------------------------
+
+1. Locate the ORIGINAL folder with monitor.cmd, .venv, data and models.
+   You will use this same folder for your private files. Leave your earlier code
+   where it is. Do not move models, paste update files into the original
+   installation or create a second environment.
+
+2. If you are monitoring, press Ctrl+C once in the collector window. Wait
+   for its final delivery report, then press Ctrl+C in the server window.
+   Closing a browser tab alone leaves the server running.
+
+3. In File Explorer drag the ORIGINAL Botnet-X folder onto launch-v11.cmd
+   in the NEW folder. Alternatively, open PowerShell in the new folder
+   and use the following command if this is your original installation path.
+
+   .\launch-v11.cmd "C:\PROJECT BOTNET-X\Botnet-X"
+
+   Confirm the original folder shown is yours before pressing Y. The new
+   launcher checks the release, environment, keys, model reference, available
+   storage and default SQLite database. Press Enter to accept the backup.
+   Wait for "Verified copy". This backs up the database only. Keep your
+   configuration, models, keys, diagnostic samples and backups private.
+
+4. Check for [PASS] Local sensor check, [PASS] Collector lock and
+   [PASS] Windows TCP app lookup.
+   A lock failure stops startup. Make sure the other collector has stopped
+   and the original data folder is writable on a local disk. A lookup
+   warning means monitoring can continue without app matching.
+
+   Choose the adapter you are authorized to monitor. App matching is optional.
+   Answer Y to diagnostics if you want a new 2,000-row comparison. Leave both
+   windows open. Follow the server link to http://127.0.0.1:8765. Use Ctrl+F5
+   to reload. Click Demo mode, enter the analyst value from the ORIGINAL
+   data\access.json and choose Live sensor. Never send that file or key.
+
+5. Verify Settings shows 0.11.0 and Collector health is Running in Overview.
+   Open Review desk. Choose View hourly alerts when alerts are present.
+   Inspect the evidence, then check Review by pattern.
+   Choose Repeated unanswered TCP if present. Click a related retry set
+   to view each destination and the previous and latest five-minute counts.
+   Use Show all groups to return. Check the UDP directions separately.
+   Select a group to inspect, and click one observation for its evidence.
+   Keep an uncertain event unlabelled. Refresh snapshot includes newer rows.
+   Save pattern counts exports totals for all patterns without addresses.
+
+6. At 2,000 / 2,000 choose Model lab > My sample > Compare this session.
+   Use Choose reference JSON to compare with previously saved v0.7 counts
+   from the same model report. Save counts saves a compatible comparison.
+   Review desk totals are a different file format. Keep raw JSONL private.
+
+7. To finish, press Ctrl+C in the collector. Wait for the delivery report
+   before stopping the server. Look for [OK], [NO DATA] or [REVIEW].
+   The original data folder holds v08-health-*.json with totals only.
+   [OK] covers internal delivery. It cannot confirm that every packet
+   reached the adapter or that your network is safe.
+
+Going back
+----------
+Stop the new collector and server in that order. Use the launcher from
+your PREVIOUS release folder with the same original installation. The
+versions share one data folder. Going back preserves new history.
+See docs\operations.md for restoring a database copy if necessary.
+
+New installation? Follow README.md. Use start.cmd for initial setup.
+Need older diagnostic comparisons? Drag the original installation onto
+compare-v07.cmd. Match the full timestamped filename under Collector health.
+
+This release adds investigation and reliability tools. Your active model and
+live rules stay in place. Quarantine is simulated. Operate on one trusted
+computer. A model suggestion alone cannot confirm an infection.
+See docs\v11.md for scope, tests, limitations and next validation steps.

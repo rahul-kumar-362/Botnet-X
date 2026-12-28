@@ -61,7 +61,14 @@ export const appStatus = (e: EventRow, mask: boolean) => {
   }[e.identity.lookup];
 };
 export const hasLoss = (h: CollectorHealth) =>
-  !!(h.packet_drops || h.flow_drops || h.unconfirmed || h.early_flushes);
+  !!(
+    h.packet_drops ||
+    h.flow_drops ||
+    h.unconfirmed ||
+    h.early_flushes ||
+    h.fragments ||
+    h.incomplete_frames
+  );
 
 export function collectorStatus(h: CollectorHealth) {
   if (h.stale) return "Heartbeat lost";
@@ -96,6 +103,9 @@ function SessionHealth({
     ["Packet queue · now / peak", h.packet_queue + " / " + h.packet_peak],
     ["Flow queue · now / peak", h.flow_queue + " / " + h.flow_peak],
     ["Peak packet wait", h.max_lag_ms + " ms"],
+    ["Skipped IPv4 TCP/UDP fragments", h.fragments ?? "Unknown"],
+    ["Incomplete or invalid frames", h.incomplete_frames ?? "Unknown"],
+    ["IPv6 frames outside scope", h.ipv6_seen ?? "Unknown"],
   ] as const;
   return (
     <details className="sessionHealth">
@@ -126,6 +136,18 @@ function SessionHealth({
         last report. Only losses inside Botnet-X are counted. Adapter and driver
         losses are unknown.
       </p>
+      {!!(h.incomplete_frames || h.fragments) && (
+        <p>
+          Some frames could not be counted as complete observations. Check the
+          adapter and capture settings before interpreting missing replies.
+        </p>
+      )}
+      {!!h.ipv6_seen && (
+        <p>
+          IPv6 traffic was visible on the adapter. This sensor analyzes IPv4 TCP
+          and UDP only.
+        </p>
+      )}
       {h.diagnostics != null && (
         <p>
           {h.diagnostic_file && !mask ? (
@@ -1059,6 +1081,8 @@ export function ValidationLab({
                   <th>Observation</th>
                   <th>Flows</th>
                   <th>Unfamiliar</th>
+                  <th>Full → first flags</th>
+                  <th>Still unfamiliar</th>
                   <th>Rule alerts</th>
                 </tr>
               </thead>

@@ -41,6 +41,9 @@ export type CollectorHealth = {
   flow_drops: number;
   delivered: number;
   unconfirmed: number;
+  fragments?: number;
+  incomplete_frames?: number;
+  ipv6_seen?: number;
   early_flushes: number;
   max_lag_ms: number;
   diagnostics: number | null;
@@ -91,6 +94,11 @@ export type Rhythms = {
   rows: Pattern[];
 };
 export type EventRow = {
+  reviewable?: boolean;
+  forward_packets?: number;
+  reverse_packets?: number;
+  duration_s?: number;
+  shadow_error?: boolean;
   spread_assessment?: "benign" | "class" | "unfamiliar" | "ambiguous";
   first_packet_assessment?: "benign" | "class" | "unfamiliar" | "ambiguous";
   flag_input_changed?: boolean;
@@ -141,7 +149,7 @@ export type Incident = {
 };
 export type Log = {
   ts: number;
-  case_id: number;
+  case_id: number | null;
   actor: string;
   action: string;
   note: string;
@@ -164,8 +172,21 @@ export type Report = {
   unseen_rows: number;
   autoencoder?: { unseen_flag_rate: number; benign_flag_rate: number };
 };
+export type HourBin = [number, number, number, number, number, number];
 export type Snapshot = {
+  series?: HourBin[];
   server_version?: string;
+  disk?: {
+    free_mib: number;
+    database_bytes: number | null;
+    low: boolean;
+  } | null;
+  shadow_health?: {
+    enabled: boolean;
+    failures: number;
+    skipped: number;
+    waiting: boolean;
+  } | null;
   rhythms?: Rhythms | null;
   collector?: CollectorHealth | null;
   source: Source;
@@ -446,7 +467,13 @@ export async function api<T>(
     },
     method: body ? "POST" : "GET",
     body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(path.endsWith("summary") ? 50000 : 10000),
+    signal: AbortSignal.timeout(
+      path.endsWith("summary") || path === "lab07/compare"
+        ? 50000
+        : path === "desk"
+          ? 25000
+          : 10000,
+    ),
   });
   if (!r.ok)
     throw new Error(

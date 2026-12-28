@@ -10,6 +10,8 @@ from playwright.sync_api import expect, sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from core.schema import FEATURES  # noqa: E402
+if os.environ.get("BX_DISPOSABLE") != "1":
+    raise SystemExit("Use a disposable local instance with BX_DISPOSABLE=1")
 
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=os.getenv("BX_CHROME"))
@@ -49,7 +51,7 @@ with sync_playwright() as p:
     contains("Related flows")
     button("Switch theme")
     page.set_viewport_size({"width": 390, "height": 844})
-    for i in range(9):
+    for i in range(10):
         button("Open menu")
         page.locator("nav button").nth(i).click()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), i
@@ -163,7 +165,7 @@ with sync_playwright() as p:
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     button("Open menu")
     button("Settings")
-    contains("0.5.0")
+    contains("0.11.0")
     page.locator(".pair").filter(has_text="Presentation mode").get_by_role(
         "button"
     ).click()
@@ -231,6 +233,6 @@ with sync_playwright() as p:
     expect(page.locator("body")).to_contain_text("Collection stopped.", timeout=12500)
     assert not errors, errors
     print(
-        "PASS: demo review, search, map, nine mobile views, live no-data, replay, roles, persisted audit, collector state, pattern review and privacy masking"
+        "PASS: demo review, search, map, ten mobile views, live no-data, replay, roles, persisted audit, collector state, pattern review and privacy masking"
     )
     browser.close()

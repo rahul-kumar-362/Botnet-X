@@ -61,6 +61,15 @@ def shadow_result(event):
     return None
 
 
+def reviewable(row):
+    # Native packet observations can be verified even with no research model.
+    return (
+        row.get("collector") == "scapy"
+        and row.get("policy") == CAPTURE_POLICY
+        and bool(row.get("uid"))
+    )
+
+
 def set_review(conn, flows, table, uid, label, version, actor):
     row = conn.scalar(
         select(flows.c.body).where(flows.c.source == "live", flows.c.uid == uid)
@@ -68,8 +77,8 @@ def set_review(conn, flows, table, uid, label, version, actor):
     if not row:
         raise KeyError
     result = shadow_result(row)
-    if result is None:
-        raise ReviewError("This observation has no eligible live model result.")
+    if not reviewable(row):
+        raise ReviewError("This observation is outside the current packet policy.")
     previous = conn.scalar(select(table.c.version).where(table.c.uid == uid)) or 0
     if version != previous:
         raise ReviewError("Review changed. Reopen the flow to see the latest label.")
@@ -78,10 +87,10 @@ def set_review(conn, flows, table, uid, label, version, actor):
         version=previous + 1,
         ts=time_now(),
         actor=actor,
-        model=row["model"],
+        model=row["model"] if result is not None else "",
         policy=row["policy"],
         rule_alert=int(row["alert"]),
-        model_review=int(result != "benign"),
+        model_review=int(result is not None and result != "benign"),
     )
     if previous:
         conn.execute(update(table).where(table.c.uid == uid).values(**values))
@@ -95,6 +104,8 @@ def annotate(conn, table, items):
     for event in items:
         if result := shadow_result(event):
             event["assessment"] = result
+        if reviewable(event):
+            event["reviewable"] = True
             eligible[event["uid"]] = event
     # The same observation can appear in the timeline and in a card. Attach
     # reviews by uid only to actual live observations in this query.
@@ -131,6 +142,18 @@ def summary(conn, table, model):
     ):
         result[label] = dict(total=total, alerts=alerts, suggested=suggested)
     return dict(model=model, policy=CAPTURE_POLICY, **result)
+
+
+def rule_summary(conn, table):
+    cols = table.c
+    result = {k: dict(total=0, alerts=0) for k in ("expected", "threat")}
+    for label, n, alerts in conn.execute(
+        select(cols.label, func.count(), func.sum(cols.rule_alert))
+        .where(cols.policy == CAPTURE_POLICY, cols.label.in_(("expected", "threat")))
+        .group_by(cols.label)
+    ):
+        result[label] = dict(total=n, alerts=alerts)
+    return result
 
 
 def prune_reviews(conn, flows, table, before):
