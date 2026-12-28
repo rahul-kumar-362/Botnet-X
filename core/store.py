@@ -14,6 +14,10 @@ from sqlalchemy import (
     Table,
     UniqueConstraint,
     create_engine,
+    case,
+    cast,
+    literal_column,
+    BigInteger,
     delete,
     event,
     func,
@@ -81,6 +85,35 @@ audit = Table(
     Column("action", String(40)),
     Column("note", String(500)),
 )
+
+
+def traffic_series(c, where, anchor):
+    """Hourly totals in 5s bins. Keep older policies separate. Bound response size."""
+    from core.live import CAPTURE_POLICY
+
+    offset = (flows.c.ts - (anchor - 3600)) / 5
+    bucket = cast(
+        func.floor(offset) if c.dialect.name == "postgresql" else offset, Integer
+    )
+    current = case((flows.c.body["policy"].as_string() == CAPTURE_POLICY, 1), else_=0)
+    size = func.coalesce(cast(flows.c.body["bytes"].as_string(), BigInteger), 0)
+    alert = flows.c.body["alert"].as_boolean()
+    query = (
+        select(
+            bucket,
+            current,
+            func.count(),
+            func.sum(size),
+            func.sum(case((alert, 1), else_=0)),
+            func.sum(case((alert, size), else_=0)),
+        )
+        .where(*where)
+        .group_by(literal_column("1"), literal_column("2"))
+    )
+    return [
+        [min(719, index), policy, int(n), int(volume), int(flagged), int(flag_bytes)]
+        for index, policy, n, volume, flagged, flag_bytes in c.execute(query)
+    ]
 
 
 class Conflict(Exception):
@@ -331,13 +364,15 @@ class Store:
                     .limit(100)
                 ).mappings()
             ]
-            total = c.scalar(select(func.count()).select_from(flows).where(*where))
+            series = traffic_series(c, where, anchor)
+            total = sum(bin[2] for bin in series)
             review_summary = None
             if source == "live":
                 validation.annotate(c, reviews, items)
                 validation.annotate(c, reviews, [x["latest"] for x in incidents])
                 review_summary = validation.summary(c, reviews, model_id)
             return dict(
+                series=series,
                 validation=review_summary,
                 events=items,
                 incidents=incidents,

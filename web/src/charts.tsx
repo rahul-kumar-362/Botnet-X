@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  HourBin,
   clock,
   levels,
   colors,
@@ -36,7 +37,11 @@ export function Traffic({
   events,
   anchor,
   minutes,
+  series,
+  currentOnly,
 }: {
+  series?: HourBin[];
+  currentOnly?: boolean;
   events: EventRow[];
   anchor: number;
   minutes: number;
@@ -44,13 +49,34 @@ export function Traffic({
   const [hover, setHover] = useState<number | null>(null);
   const [volume, setVolume] = useState(false);
   const bins = Array.from({ length: 60 }, () => [0, 0]);
-  events.forEach((e) => {
-    const i = Math.min(59, Math.floor(60 - (anchor - e.ts) / minutes));
-    if (i >= 0) {
-      bins[i][0] += volume ? e.bytes : 1;
-      if (e.alert) bins[i][1] += volume ? e.bytes : 1;
+  if (series) {
+    for (const [
+      index,
+      current,
+      count,
+      bytes,
+      flagged,
+      flaggedBytes,
+    ] of series) {
+      if (currentOnly && !current) continue;
+      const i = Math.floor(((index - (720 - minutes * 12)) * 5) / minutes);
+      if (i < 0 || i >= 60) continue;
+      bins[i][0] += volume ? bytes : count;
+      bins[i][1] += volume ? flaggedBytes : flagged;
     }
-  });
+  } else
+    events.forEach((e) => {
+      const i = Math.min(59, Math.floor(60 - (anchor - e.ts) / minutes));
+      if (i >= 0) {
+        bins[i][0] += volume ? e.bytes : 1;
+        if (e.alert) bins[i][1] += volume ? e.bytes : 1;
+      }
+    });
+  const hasData = series
+    ? series.some(
+        ([i, c, n]) => i >= 720 - minutes * 12 && (!currentOnly || c) && n > 0,
+      )
+    : events.length > 0;
   const max = Math.max(4, ...bins.map((e) => e[0])),
     step = volume ? Math.ceil(max / 4000) * 1000 : Math.ceil(max / 4);
   const x = (i: number) => 5 + (i * 590) / 59,
@@ -95,7 +121,11 @@ export function Traffic({
       <div className="legend">
         <span>
           <i />
-          All traffic
+          {series
+            ? currentOnly
+              ? "Recorded · current policy"
+              : "All recorded traffic"
+            : "Sample traffic"}
         </span>
         <span>
           <i />
@@ -141,7 +171,7 @@ export function Traffic({
                 strokeDasharray="4 4"
               />
             ))}
-            {events.length > 0 && (
+            {hasData && (
               <>
                 <path d={curve(0) + " L595 161H5Z"} fill="url(#fill)" />
                 <path
@@ -168,10 +198,10 @@ export function Traffic({
               />
             )}
           </svg>
-          {!events.length && (
+          {!hasData && (
             <div className="noChart">No observations in this window</div>
           )}
-          {hover !== null && events.length > 0 && (
+          {hover !== null && hasData && (
             <div
               className="tip"
               style={{ left: Math.min(69, (hover * 100) / 60) + "%" }}

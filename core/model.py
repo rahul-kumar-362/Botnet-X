@@ -87,14 +87,59 @@ def train(
         X_tmp, y_tmp, test_size=0.5, stratify=y_tmp, random_state=seed
     )
 
+    bundle = fit_partition(
+        X_tr,
+        y_tr,
+        X_cal,
+        y_cal,
+        class_names,
+        alpha=alpha,
+        ood_alpha=ood_alpha,
+        seed=seed,
+        version=version,
+    )
+    return bundle, (X_te, y_te)
+
+
+def fit_partition(
+    X_tr,
+    y_tr,
+    X_cal,
+    y_cal,
+    class_names,
+    *,
+    device="cpu",
+    alpha=0.03,
+    ood_alpha=0.01,
+    seed=42,
+    version=1,
+):
+    """Train on an explicit partition. The test and held-out inputs never enter this API."""
+    import json
+
+    if device not in ("cuda", "cpu"):
+        raise ValueError("Choose cpu or cuda")
+    if not X_tr.columns.equals(X_cal.columns):
+        raise ValueError("Training and calibration schemas must match")
     clf = XGBClassifier(
         n_estimators=220,
         max_depth=6,
         learning_rate=0.1,
         eval_metric="mlogloss",
         n_jobs=2,
+        tree_method="hist",
+        device=device,
         random_state=seed,
     ).fit(X_tr, y_tr)
+    actual = json.loads(clf.get_booster().save_config())["learner"]["generic_param"][
+        "device"
+    ]
+    if actual.split(":")[0] != device:
+        raise RuntimeError(
+            f"Requested {device} but XGBoost used {actual}. Check the runtime or choose CPU."
+        )
+    # Keep calibration and exported model scoring on the same local CPU path.
+    clf.set_params(device="cpu")
 
     P_cal = clf.predict_proba(X_cal)
     q_mon = mondrian_conformal_q(P_cal, y_cal, len(class_names), alpha)
@@ -160,10 +205,11 @@ def train(
         alpha=alpha,
         ood_alpha=ood_alpha,
         class_names=list(class_names),
-        features=list(X.columns),
+        features=list(X_tr.columns),
+        trained_on=actual,
         version=version,
     )
-    return bundle, (X_te, y_te)
+    return bundle
 
 
 def save(bundle, path: str = MODEL_PATH):

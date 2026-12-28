@@ -31,3 +31,8 @@ eval/results.json
 .recovery/
 upload/
 live-baseline-*.jsonl
+/research-runs/
+*.npz
+*.ubj
+/shadow-v06/
+shadow-comparison-*.json

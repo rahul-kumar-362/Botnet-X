@@ -1,6 +1,6 @@
 @echo off
 setlocal DisableDelayedExpansion
-rem Use the extracted 0.5 analysis code with an existing local installation.
+rem Use the extracted 0.6 analysis code with an existing local installation.
 rem No server, collector or network adapter is started or stopped.
 set "root=%~1"
 if not defined root if exist "%~dp0.venv\Scripts\python.exe" set "root=%~dp0."
@@ -11,7 +11,7 @@ if not exist "%root%\.venv\Scripts\python.exe" goto missing
 if not exist "%root%\models\active" goto missing
 if not exist "%~dp0eval\compatibility.py" goto missing
 pushd "%root%" || goto missing
-echo Botnet-X 0.5 - compare an existing private sample
+echo Botnet-X 0.6 - compare an existing private sample
 echo Your collector and dashboard can stay open.
 echo Existing installation:
 cd

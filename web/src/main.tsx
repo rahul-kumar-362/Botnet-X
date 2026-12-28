@@ -61,6 +61,7 @@ import {
   localRange,
   shadowLabel,
 } from "./data";
+import { ResearchComparison } from "./research";
 import { Traffic, Donut, Spark } from "./charts";
 import {
   Apps,
@@ -1067,7 +1068,10 @@ function App() {
             </div>
           )}
           {currentPolicy &&
-            (earlierEvents > 0 || earlierCases > 0 || showEarlier) && (
+            (earlierEvents > 0 ||
+              earlierCases > 0 ||
+              data.series?.some(([, current, n]) => !current && n > 0) ||
+              showEarlier) && (
               <div className="policyHistory">
                 <span>
                   {showEarlier
@@ -1114,7 +1118,7 @@ function App() {
               <ChevronRight size={18} />
             </button>
           )}
-          {source !== "demo" && data.server_version !== "0.5.0" && (
+          {source !== "demo" && data.server_version !== "0.6.0" && (
             <div className="warning">
               This dashboard and its server are different versions. Check the
               installation before reviewing responses.
@@ -1122,8 +1126,11 @@ function App() {
           )}
           {data.total > 1000 && (
             <div className="warning">
-              Traffic and topology use the latest 1,000 of {data.total} hourly
-              observations.
+              Cards, tables, app filters and topology use the latest 1,000 of{" "}
+              {data.total.toLocaleString()} hourly observations.{" "}
+              {data.series
+                ? "The unfiltered activity chart includes the full selected period."
+                : "Chart limited to this sample."}
             </div>
           )}
           {page === "Overview" && (
@@ -1170,7 +1177,13 @@ function App() {
                 </p>
               )}
               <div className="charts">
-                <Traffic events={events} anchor={anchor} minutes={minutes} />
+                <Traffic
+                  series={data.series}
+                  currentOnly={currentOnly}
+                  events={events}
+                  anchor={anchor}
+                  minutes={minutes}
+                />
                 <Donut
                   items={active}
                   pick={(l) => {
@@ -1258,7 +1271,13 @@ function App() {
               {source === "live" && data.rhythms && (
                 <PatternReview patterns={data.rhythms} mask={mask} ip={ip} />
               )}
-              <Traffic events={appEvents} anchor={anchor} minutes={minutes} />
+              <Traffic
+                series={chosenApp ? undefined : data.series}
+                currentOnly={currentOnly}
+                events={appEvents}
+                anchor={anchor}
+                minutes={minutes}
+              />
               <section className="panel">
                 <div className="panelhead">
                   {find}
@@ -1530,6 +1549,7 @@ function App() {
           )}
           {page === "Model lab" && (
             <>
+              {source !== "demo" && <ResearchComparison />}
               {source === "live" && data.validation && (
                 <ValidationLab
                   events={events}
@@ -1668,7 +1688,7 @@ function App() {
             <section className="panel pad">
               <h2>Workspace settings</h2>
               <div className="pair">
-                Console version<b>0.5.0 · Local preview</b>
+                Console version<b>0.6.0 · Local preview</b>
               </div>
               <div className="pair">
                 Dark appearance

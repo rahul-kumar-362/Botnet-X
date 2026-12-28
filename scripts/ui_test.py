@@ -163,7 +163,7 @@ with sync_playwright() as p:
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     button("Open menu")
     button("Settings")
-    contains("0.5.0")
+    contains("0.6.0")
     page.locator(".pair").filter(has_text="Presentation mode").get_by_role(
         "button"
     ).click()

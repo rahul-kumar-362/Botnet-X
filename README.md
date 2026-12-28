@@ -2,23 +2,19 @@
 
 A local network monitoring and incident review console. Open a flagged connection, inspect the evidence, compare activity across IP endpoints and record a decision. The browser starts with sample data. You choose when to connect to a private workspace.
 
-**0.5 · Local preview · TCP diagnostics and response simulation** · No cloud account or paid API required. Quarantine is a simulation. Keep the service on loopback. This build has not been validated for unattended production use.
+**0.6.0 · Local preview · Paired model evaluation**. Live rules remain in control. Quarantine remains a simulation. Keep the service on loopback.
 
-## Upgrading from 0.4 on Windows
+## Upgrading from 0.5 on Windows
 
-**Compare before installing.** Extract the full update to a separate folder. Keep your current collector and dashboard running. In File Explorer drag your existing, trusted Botnet-X installation folder (the one containing monitor.cmd, .venv, data and models) onto **check-baseline.cmd** in the extracted update. Pick the number beside the exact sample name recorded in Collector health. Check the output path for the new comparison JSON. A second capture is unnecessary if the saved sample is complete. The report stays in the existing data directory. The helper uses that installation’s Python and trusted active model. It does not replace application files.
+Read [START-HERE.txt](START-HERE.txt) for the exact sequence. Extract the complete release separately. Drag the existing installation directory onto the new **compare-v06.cmd** to compare three frozen models on a saved diagnostic. You can leave both monitoring windows open. The packaged models were trained on CPU. The optional **colab/Botnet-X-T4.ipynb** trains on a T4 with just the supplied numeric CIC sample. Only the release archive contains prepared data, models and the compiled interface. A source checkout can [rebuild the experiment](docs/v06.md).
 
-**Install when you can pause monitoring.**
+When ready to pause capture, stop the collector first, wait for final delivery, then stop the server. Back up the existing installation. Merge the release contents into the original folder and keep **data**, **models**, **.venv** and your CSVs. Start **monitor.cmd** once. Confirm **Settings → 0.6.0** and recent delivery in **Overview → Collector health**. In the connected workspace, **Model lab → Offline model comparison** opens aggregate training or comparison reports entirely in your browser.
 
-The 0.5 update preserves the existing database, model and sensor configuration. There are no new Python dependencies. Leave both windows open until you have the update ready. During the update, monitoring will pause. Stop the collector first and allow final delivery, then stop the server. Back up the installation privately. Merge the updated files into the folder containing monitor.cmd. Never remove or share data, models, or .venv. For a source-only checkout, rebuild the UI with start.cmd, then stop that server before opening monitor.cmd. The Windows package already contains the built UI.
-
-Start **monitor.cmd** once. Confirm **Settings → Console version** shows 0.5.0 and **Overview → Collector health** shows recent delivery. Keep the dashboard and collector running. Open **Traffic → Connection patterns** to review regular exchanges and repeated failures. Each pattern is a lead for investigation. It cannot raise an incident. Review [the new experiments and their limitations](docs/research.md#version-05-experiments) before interpreting the results.
-
-If you selected diagnostics at startup, expand **Collector health** for the exact file name. Double-click **diagnostics.cmd** in File Explorer to generate a local report without interrupting capture. **Model lab → Export counts** works without any diagnostic files.
+**diagnostics.cmd** still analyzes the active model. **compare-v06.cmd** runs the three offline candidates independently. Neither changes the model, rule thresholds, incidents or collector state. See [results and limitations](docs/v06.md).
 
 ## Start here
 
-Install **Python 3.12** and **Node.js 22.12+** with npm. Download the [source ZIP](https://github.com/rahul-kumar-362/Botnet-X/archive/refs/heads/main.zip) and extract it, or clone this repository.
+Install **Python 3.12** and **Node.js 22.12+** with npm. Extract the release, or use a matching source checkout.
 
 | Platform | Start |
 | --- | --- |
@@ -32,7 +28,7 @@ First launch downloads dependencies, builds the UI and creates local role keys. 
 
 After initial setup, check that a collector is not already running. With Npcap installed, open **monitor.cmd**. Choose the number beside an authorized network adapter. Press Y to include the local Windows executable name when a TCP socket can be matched, or press Enter to skip app lookup. At the separate diagnostics prompt, press Y only if you want a private local sample of up to 2,000 flow summaries. Press Enter to skip. The launcher uses the existing Python environment and built UI. After a source update, use **start.cmd** once to build the UI unless the update already includes a matching web/dist.
 
-Open the private **Live sensor** workspace using the analyst key from `data/access.json`. Keep this key private. The console and collector run in separate windows. To stop, press Ctrl+C in the collector window and wait for its final delivery report. Then stop the server with Ctrl+C. Keep both running while you review live traffic. If only the collector was stopped, open monitor.cmd again. It can offer to reuse a verified, idle 0.5 console. See [recovery and simulation limits](docs/operations.md#collector-recovery).
+Open the private **Live sensor** workspace using the analyst key from `data/access.json`. Keep this key private. The console and collector run in separate windows. To stop, press Ctrl+C in the collector window and wait for its final delivery report. Then stop the server with Ctrl+C. Keep both running while you review live traffic. If only the collector was stopped, open monitor.cmd again. It can offer to reuse a verified, idle 0.6 console. See [recovery and simulation limits](docs/operations.md#collector-recovery).
 
 | Where | What you can check |
 | --- | --- |

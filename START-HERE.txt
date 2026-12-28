@@ -1,0 +1,51 @@
+BOTNET-X 0.6.0   |   Windows upgrade from 0.5
+=================================================
+
+A. Try the trained models now. Keep both monitoring windows open.
+
+1. Extract this entire ZIP to a separate folder. Keep the folders together.
+2. Open the new folder containing compare-v06.cmd.
+3. In another File Explorer window, find your existing Botnet-X folder
+   containing monitor.cmd, .venv, data and models. Drag that entire folder
+   onto the NEW compare-v06.cmd. Check the displayed installation path.
+4. Press Enter at "Candidate folder" to use the included CPU models.
+5. Type the number beside the exact diagnostic filename from the session
+   you want. Press Enter. Do not assume the newest file is the right one.
+6. Look for data\shadow-comparison-*.json in the existing installation.
+   The tool prints its path and tries to select it in Explorer.
+   Keep the original JSONL, credentials, database and model files private.
+
+PowerShell alternative from this extracted folder
+.\compare-v06.cmd "C:\PROJECT BOTNET-X\Botnet-X"
+
+B. Train again using a free T4 if available.
+
+1. Open https://colab.research.google.com/ and upload the notebook
+   colab\Botnet-X-T4.ipynb using File > Upload notebook.
+2. Runtime > Change runtime type > T4 GPU > Save, then Runtime > Run all.
+3. At the file picker select ONLY colab\CIC2017-v06.npz from this ZIP.
+   The notebook checks the file, installs temporary dependencies, trains
+   three classifiers and downloads a results ZIP. Leave RUN_PCAP off.
+4. Extract that results ZIP into a separate folder. Repeat A, but paste
+   the folder containing the new report.json at "Candidate folder".
+   No GPU available? Use A. Retraining is optional. For a fresh CPU run
+   drag your trusted installation folder onto train-v06.cmd instead.
+   The new folder under research-runs contains that run's report.json.
+
+C. Install the new dashboard when you can pause monitoring.
+
+1. In the collector window press Ctrl+C once. Wait for final delivery.
+   Then press Ctrl+C in the server window. Skip if already stopped.
+2. Make a private backup of the existing installation.
+3. Copy the CONTENTS of the new folder containing this guide into the
+   existing Botnet-X folder. Merge folders and replace matching app files.
+   Keep data, models, .venv and your dataset. No activation is needed.
+4. In the original installation run .\monitor.cmd once in PowerShell.
+   Select the authorized adapter. App matching and diagnostics are optional.
+   Leave both windows open. Refresh the browser with Ctrl+F5.
+5. Verify Settings > 0.6.0 and Overview > Collector health > Running.
+   In Live workspace > Model lab > Offline model comparison > Open report,
+   select shadow-v06\report.json or one shadow-comparison-*.json.
+
+Research preview. Models in shadow-v06 never replace the active model.
+Review docs\v06.md for evidence, limits, reproducibility and rollback.

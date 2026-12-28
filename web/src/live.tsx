@@ -1059,6 +1059,8 @@ export function ValidationLab({
                   <th>Observation</th>
                   <th>Flows</th>
                   <th>Unfamiliar</th>
+                  <th>Full → first flags</th>
+                  <th>Still unfamiliar</th>
                   <th>Rule alerts</th>
                 </tr>
               </thead>

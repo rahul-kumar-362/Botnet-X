@@ -562,3 +562,30 @@
 .stateTable table {
   min-width: 650px;
 }
+.research p {
+  margin: 0 20px 18px;
+  color: var(--sub);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.research .scroll {
+  margin-bottom: 16px;
+}
+.research tbody tr {
+  cursor: default;
+}
+.research td {
+  font-variant-numeric: tabular-nums;
+}
+.research td:first-child {
+  font-weight: 550;
+  color: var(--ink);
+}
+.research input[hidden] {
+  display: none;
+}
+.research .btn {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+}

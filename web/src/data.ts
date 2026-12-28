@@ -164,7 +164,9 @@ export type Report = {
   unseen_rows: number;
   autoencoder?: { unseen_flag_rate: number; benign_flag_rate: number };
 };
+export type HourBin = [number, number, number, number, number, number];
 export type Snapshot = {
+  series?: HourBin[];
   server_version?: string;
   rhythms?: Rhythms | null;
   collector?: CollectorHealth | null;
