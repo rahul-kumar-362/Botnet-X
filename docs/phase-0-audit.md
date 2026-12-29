@@ -32,9 +32,9 @@ git apply --check /path/to/botnetx-ai-alerts.patch
 
 The last command requires the separately supplied patch. It checks applicability only. The [bounded PCAP reader](../training/pcap.py) loads the live collector code, and the [native audit](../lab11/native.py) runs capture rules without AI. Agreement between those wrappers alone would not prove that the original training extractor matches the live collector.
 
-## Next-week plan with a 4 January review target
+## Submission deadline · 8 January 2027 (IST)
 
-The deadline falls in the week of 4–10 January 2027. Use the earliest day as the working target until the exact date is confirmed. Each phase requires approval before the next starts. Dates below are review targets. Keep missed criteria explicitly open.
+The target is a runnable, reproducible multi-device IDS demonstration with measured limitations. Each phase requires approval before the next starts. These are targets, and any unmet criterion stays open. Training, evaluation and replay stay offline. Only consenting devices generate ordinary traffic for the visibility check.
 
 | Date (IST) | Phase and evidence required |
 | --- | --- |
@@ -42,11 +42,12 @@ The deadline falls in the week of 4–10 January 2027. Use the earliest day as t
 | 31 Dec–1 Jan | 1 · One seeded CPU command on common real rows with data hashes, config, split manifest and timing. Compare 34 features with the 23-feature candidates. Record Bot precision/recall, unfamiliar misses and benign review burden. Select on development data only. Confirm on a second machine or independent runtime before closing this phase. |
 | 2 Jan | 2 · Integrate the reviewed patch with risk, explanations, simulated costs and explicit review for uncertainty. Require one end-to-end test with a real model and preserve rules if scoring fails. |
 | 3 Jan | 3 · Agree on feature tolerances before measurement. Compare the same development capture using independent extraction paths and check the two clients separately. Keep unverified scoring in shadow. |
-| 4 Jan | Submission checkpoint · Present only completed work, reproducible offline results, test output and explicit gaps. Use labelled replay if live visibility or feature agreement remains unverified. |
-| 4–7 Jan, if time permits | 4 · Evaluate by source, host, time and held-out family. Generate ablations, false alerts per hour, per-class metrics, cost sensitivity, wrong blocks, misses and performance measurements from saved results. Freeze decisions before opening the final source. |
-| 8–10 Jan, if time permits | 5 then 6 · Run the five-minute offline demo three times with a teammate, capture a backup, then complete the report, slides, poster and viva material. |
+| 4–5 Jan | 4 · Freeze models, thresholds and split groups before the final source. Measure per-class performance, leave-one-family-out behaviour, false alerts per hour and ablations. Compare wrong blocks, misses and sensitivity to the cost matrix against log-only and always-block. Generate tables and plots from saved results. Record latency, throughput and memory on the laptop. |
+| 6 Jan | 5 · A teammate runs the five-minute offline demo three times. Include replay labels, known and unfamiliar decisions, SHAP, changing host risk, different simulated actions by host criticality, undo, reset and a recorded backup. |
+| 7 Jan | 6 · Reconcile results with the report, diagrams, verified citations, user guide, slides, poster and viva sheet. Have each teammate explain the whole path. |
+| 8 Jan | Submission · Rerun installation, tests and the demo from a clean copy. Check the Windows-only cases, package the verified revision and record remaining gaps. Keep keys and private captures out of the package. |
 
-If the deadline comes first, defer any unfinished work. No promise of production readiness or completion of all six later phases. Design for an 8 GB CPU-only setup with bounded reads, sequential model runs and no dependency on large PCAP archives. Keep raw data and host identifiers outside GitHub.
+**If a check fails, narrow the claim.** If live feature agreement or phone visibility fails, present verified labelled offline replay and keep unverified scoring in shadow. If independent labels are missing, state that live accuracy is unknown. Do not use an offline score as a production guarantee. Design for an 8 GB CPU-only setup with bounded reads, sequential model runs and no dependency on large PCAP archives. Keep raw data and host identifiers outside GitHub.
 
 ## Public capture candidates
 
