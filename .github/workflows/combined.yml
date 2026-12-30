@@ -1,0 +1,35 @@
+name: Reproduce combined Phase 1
+'on':
+  push:
+    branches: ['research/phase-1-combined']
+    paths:
+      - '.github/workflows/combined.yml'
+      - 'training/pool_data.py'
+      - 'training/combined.py'
+      - 'docs/combined-evidence.json'
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  reproduce:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install CPU dependencies
+        run: python -m pip install -r requirements.txt scipy==1.17.0 threadpoolctl==3.6.0
+      - name: Test field alignment and scoring
+        run: |
+          python -m unittest discover -s tests -p 'test_pool_data.py' -v
+          python -m unittest discover -s tests -p 'test_combined.py' -v
+      - name: Rebuild public summary inputs and verify all decisions
+        run: python -u -m training.combined --compare docs/combined-evidence.json

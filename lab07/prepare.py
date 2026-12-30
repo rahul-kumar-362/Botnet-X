@@ -7,11 +7,39 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+
+from core.schema import CIC_COLUMN_MAP, CIC_TIME_COLS
+from core.schema import FEATURES as CORE_FEATURES
 from training.dataset import project
+
 from .audit import save, sha
 
 URL = "https://intrusion-detection.distrinet-research.be/CNS2022/Datasets/CICIDS2017_improved.zip"
-FEATURES = "dst_port duration fwd_pkts bwd_pkts fwd_bytes bwd_bytes fwd_pkt_max fwd_pkt_min fwd_pkt_mean bwd_pkt_max bwd_pkt_min bwd_pkt_mean pkt_rate byte_rate iat_mean iat_max iat_min fwd_iat_mean bwd_iat_mean avg_pkt_size bytes_ratio init_win_fwd init_win_bwd".split()
+FEATURES = [
+    "dst_port",
+    "duration",
+    "fwd_pkts",
+    "bwd_pkts",
+    "fwd_bytes",
+    "bwd_bytes",
+    "fwd_pkt_max",
+    "fwd_pkt_min",
+    "fwd_pkt_mean",
+    "bwd_pkt_max",
+    "bwd_pkt_min",
+    "bwd_pkt_mean",
+    "pkt_rate",
+    "byte_rate",
+    "iat_mean",
+    "iat_max",
+    "iat_min",
+    "fwd_iat_mean",
+    "bwd_iat_mean",
+    "avg_pkt_size",
+    "bytes_ratio",
+    "init_win_fwd",
+    "init_win_bwd",
+]
 KNOWN = [
     "BENIGN",
     "Bot",
@@ -124,7 +152,11 @@ def validate(x, proto):
     return np.array(ok)
 
 
-def normalize(t, day, counts):
+# The revised CSV stores the same eleven extra fields under these CIC names.
+EXTRA = {CIC_COLUMN_MAP[k]: k for k in CORE_FEATURES if k not in FEATURES}
+
+
+def normalize(t, day, counts, *, paired=False):
     counts["rows"] += len(t)
     a = t["Attempted Category"] != -1
     b = ~t.Protocol.isin([6, 17])
@@ -151,10 +183,23 @@ def normalize(t, day, counts):
     d["day"] = np.int8(day)
     d["protocol"] = t.Protocol.astype("uint8")
     d["time"] = pd.to_datetime(t.Timestamp, format="ISO8601").astype("int64")
+    if paired:
+        # Align by the original pandas index before resetting it. Filtering can leave gaps.
+        extra = t[list(EXTRA)].rename(columns=EXTRA).astype("float64")
+        for key in extra:
+            if key in CIC_TIME_COLS:
+                extra[key] /= 1e6
+        if (
+            not np.isfinite(extra.loc[ok]).all().all()
+            or (extra.loc[ok] < 0).any().any()
+        ):
+            raise ValueError("Invalid extra core measurements")
+        d = pd.concat([d, extra], axis=1)
+        d["source_row"] = t.index.to_numpy(dtype="int32")
     return d.loc[ok].reset_index(drop=True)
 
 
-def build(path, out):
+def build(path, out, *, paired=False):
     out.mkdir(exist_ok=True, parents=True)
     info = {"source": URL, "sha256": sha(path), "days": {}, "partition": {}}
     if (
@@ -172,12 +217,13 @@ def build(path, out):
                 for t in pd.read_csv(
                     f,
                     usecols=list(MAP)
+                    + (list(EXTRA) if paired else [])
                     + ["Timestamp", "Protocol", "Label", "Attempted Category"],
                     chunksize=65000,
                 ):
                     raw.update(t.Label.value_counts().to_dict())
-                    daily.append(normalize(t, day, c))
-            info["days"][name] = dict(counts=dict(c), labels=dict(raw))
+                    daily.append(normalize(t, day, c, paired=paired))
+            info["days"][name] = {"counts": dict(c), "labels": dict(raw)}
             x = pd.concat(daily, ignore_index=True)
             print(name, c, flush=True)
             x["group"] = hashes(x)
@@ -246,6 +292,17 @@ def build(path, out):
         partitions=KEYS,
         days=DAYS,
     )
+    if paired:
+        # Rows have the same order as real.npz. Preserve the numeric provenance locally.
+        np.savez_compressed(
+            out / "columns34.npz",
+            extra=a[list(EXTRA.values())].to_numpy("float64"),
+            columns=list(EXTRA.values()),
+            day=a.day.to_numpy("uint8"),
+            row=a.source_row.to_numpy("int32"),
+            time=a.time.to_numpy("int64"),
+            group=a.group.to_numpy("uint64"),
+        )
     info["retained"] = len(a)
     info["uncapped_unique"] = len(x)
     save(out / "improved_audit.json", info)
