@@ -4,13 +4,17 @@ import json
 from pathlib import Path
 
 import numpy as np
-from sklearn.preprocessing import StandardScaler
 from sklearn.mixture import GaussianMixture
 from sklearn.neighbors import NearestNeighbors
+from sklearn.preprocessing import StandardScaler
 from xgboost import XGBClassifier
 
 from core.schema import KNOWN_CLASSES
-from training.dataset import PROFILES, digest
+from training import dataset
+from training.dataset import digest
+
+# This schema belongs to offline comparisons only. Keep the live registry unchanged.
+PROFILES = {**dataset.PROFILES, "flows4": ["protocol", "port", "seconds", "packets"]}
 
 
 def save(bundle, folder, profile):
@@ -34,13 +38,13 @@ def save(bundle, folder, profile):
         q=[bundle["q_mon"][i] for i in range(len(KNOWN_CLASSES))],
         alpha=bundle["ood_alpha"],
     )
-    manifest = dict(
-        format="bx06-shadow-1",
-        profile=profile,
-        features=bundle["features"],
-        labels=bundle["class_names"],
-        files={k: digest(folder / k) for k in ("classifier.ubj", "gate.npz")},
-    )
+    manifest = {
+        "format": "bx06-shadow-1",
+        "profile": profile,
+        "features": bundle["features"],
+        "labels": bundle["class_names"],
+        "files": {k: digest(folder / k) for k in ("classifier.ubj", "gate.npz")},
+    }
     (folder / "manifest.json").write_text(
         json.dumps(manifest, indent=2), encoding="utf-8"
     )
@@ -96,15 +100,15 @@ def load(folder, profile):
     nn = NearestNeighbors(n_neighbors=5, algorithm="kd_tree", n_jobs=1).fit(
         a["reference"]
     )
-    return dict(
-        clf=clf,
-        scaler=scale,
-        nn=nn,
-        gmm=g,
-        features=meta["features"],
-        class_names=KNOWN_CLASSES,
-        q_mon=dict(enumerate(a["q"])),
-        ood_stats=a["stats"],
-        a_cal_sorted=a["sorted_scores"],
-        ood_alpha=float(a["alpha"]),
-    )
+    return {
+        "clf": clf,
+        "scaler": scale,
+        "nn": nn,
+        "gmm": g,
+        "features": meta["features"],
+        "class_names": KNOWN_CLASSES,
+        "q_mon": dict(enumerate(a["q"])),
+        "ood_stats": a["stats"],
+        "a_cal_sorted": a["sorted_scores"],
+        "ood_alpha": float(a["alpha"]),
+    }
