@@ -1,0 +1,510 @@
+{
+  "metrics": {
+    "dev": {
+      "augmented23": {
+        "ambiguous": 0,
+        "benign": 36335,
+        "benign_inputs": {
+          "ambiguous": 0,
+          "benign": 36335,
+          "class": 0,
+          "rows": 37702,
+          "unfamiliar": 1367
+        },
+        "bot": {
+          "correct": 73,
+          "precision": 1.0,
+          "predicted": 73,
+          "recall": 0.9864864864864865,
+          "rows": 74
+        },
+        "class": 28910,
+        "decision_sha256": "3506aaf827c2ea1e494f1070d275da9db03897cc863569cafb62430fe8ee9595",
+        "gated_macro_f1": 0.9845581987375577,
+        "raw_accuracy": 0.9999259281206483,
+        "raw_macro_f1": 0.9998083447843786,
+        "rows": 67502,
+        "unfamiliar": 2257
+      },
+      "core34": {
+        "ambiguous": 0,
+        "benign": 36169,
+        "benign_inputs": {
+          "ambiguous": 0,
+          "benign": 36169,
+          "class": 0,
+          "rows": 37702,
+          "unfamiliar": 1533
+        },
+        "bot": {
+          "correct": 69,
+          "precision": 1.0,
+          "predicted": 69,
+          "recall": 0.9324324324324325,
+          "rows": 74
+        },
+        "class": 28930,
+        "decision_sha256": "9a180f5d0c4572ab4aa1b240fcd965f9c37a44c320224c891c1680668bed0429",
+        "gated_macro_f1": 0.9815063977984954,
+        "raw_accuracy": 0.9999111137447779,
+        "raw_macro_f1": 0.9998000548899917,
+        "rows": 67502,
+        "unfamiliar": 2403
+      },
+      "guard23": {
+        "ambiguous": 0,
+        "benign": 35783,
+        "benign_inputs": {
+          "ambiguous": 0,
+          "benign": 35783,
+          "class": 0,
+          "rows": 37702,
+          "unfamiliar": 1919
+        },
+        "bot": {
+          "correct": 72,
+          "precision": 1.0,
+          "predicted": 72,
+          "recall": 0.972972972972973,
+          "rows": 74
+        },
+        "class": 28932,
+        "decision_sha256": "9c667ea3bf79011347c5459963e406d6607b0d5cb5c960a6e8807bd5d5737bbb",
+        "gated_macro_f1": 0.9839852419172048,
+        "raw_accuracy": 0.9999259281206483,
+        "raw_macro_f1": 0.9998083447843786,
+        "rows": 67502,
+        "unfamiliar": 2787
+      },
+      "real23": {
+        "ambiguous": 0,
+        "benign": 36229,
+        "benign_inputs": {
+          "ambiguous": 0,
+          "benign": 36229,
+          "class": 0,
+          "rows": 37702,
+          "unfamiliar": 1473
+        },
+        "bot": {
+          "correct": 72,
+          "precision": 1.0,
+          "predicted": 72,
+          "recall": 0.972972972972973,
+          "rows": 74
+        },
+        "class": 28932,
+        "decision_sha256": "c3d841d20741704c618f100f099f5d42d35654d34f0672e8b1e5f901f004d3ff",
+        "gated_macro_f1": 0.9847590156405759,
+        "raw_accuracy": 0.9999259281206483,
+        "raw_macro_f1": 0.9998083447843786,
+        "rows": 67502,
+        "unfamiliar": 2341
+      }
+    },
+    "known": {
+      "augmented23": {
+        "ambiguous": 0,
+        "benign": 36564,
+        "benign_inputs": {
+          "ambiguous": 0,
+          "benign": 36563,
+          "class": 0,
+          "rows": 37700,
+          "unfamiliar": 1137
+        },
+        "bot": {
+          "correct": 73,
+          "precision": 1.0,
+          "predicted": 73,
+          "recall": 1.0,
+          "rows": 73
+        },
+        "class": 28318,
+        "decision_sha256": "4a7620a50f397f3575725e378d22f2f3b0dc50435e9f38b34c4b9a63f753d3ba",
+        "gated_macro_f1": 0.9773889540528209,
+        "raw_accuracy": 0.9988592254585321,
+        "raw_macro_f1": 0.9988550463039936,
+        "rows": 67498,
+        "unfamiliar": 2616
+      },
+      "core34": {
+        "ambiguous": 0,
+        "benign": 36537,
+        "benign_inputs": {
+          "ambiguous": 0,
+          "benign": 36536,
+          "class": 0,
+          "rows": 37700,
+          "unfamiliar": 1164
+        },
+        "bot": {
+          "correct": 73,
+          "precision": 1.0,
+          "predicted": 73,
+          "recall": 1.0,
+          "rows": 73
+        },
+        "class": 28557,
+        "decision_sha256": "120518442010c831eab254ba226592d0ce5af5b488112b4d26596a9ff7ad2b21",
+        "gated_macro_f1": 0.9782955454153943,
+        "raw_accuracy": 0.9988444102047468,
+        "raw_macro_f1": 0.9986945778011742,
+        "rows": 67498,
+        "unfamiliar": 2404
+      },
+      "guard23": {
+        "ambiguous": 0,
+        "benign": 36138,
+        "benign_inputs": {
+          "ambiguous": 0,
+          "benign": 36137,
+          "class": 0,
+          "rows": 37700,
+          "unfamiliar": 1563
+        },
+        "bot": {
+          "correct": 73,
+          "precision": 1.0,
+          "predicted": 73,
+          "recall": 1.0,
+          "rows": 73
+        },
+        "class": 28567,
+        "decision_sha256": "bbbcf903fa2a5911fe6fea307d4b8b354a90daa28f41570bbd5367635d52d5ab",
+        "gated_macro_f1": 0.9793625217426946,
+        "raw_accuracy": 0.9988444102047468,
+        "raw_macro_f1": 0.9986945778011742,
+        "rows": 67498,
+        "unfamiliar": 2793
+      },
+      "real23": {
+        "ambiguous": 0,
+        "benign": 36591,
+        "benign_inputs": {
+          "ambiguous": 0,
+          "benign": 36590,
+          "class": 0,
+          "rows": 37700,
+          "unfamiliar": 1110
+        },
+        "bot": {
+          "correct": 73,
+          "precision": 1.0,
+          "predicted": 73,
+          "recall": 1.0,
+          "rows": 73
+        },
+        "class": 28567,
+        "decision_sha256": "19f1607cf74a7ade4b21ab7d2bf5ccb48082da8d826681bc8a1459892a9dd7b9",
+        "gated_macro_f1": 0.9801408717816839,
+        "raw_accuracy": 0.9988444102047468,
+        "raw_macro_f1": 0.9986945778011742,
+        "rows": 67498,
+        "unfamiliar": 2340
+      }
+    },
+    "monday": {
+      "augmented23": {
+        "ambiguous": 0,
+        "benign": 95932,
+        "class": 0,
+        "decision_sha256": "94b5f6f6fe19d0d17c3e050ef93483c26e4c228c6fa6fe1379fa22059073ed60",
+        "rows": 100000,
+        "unfamiliar": 4068
+      },
+      "core34": {
+        "ambiguous": 0,
+        "benign": 95975,
+        "class": 0,
+        "decision_sha256": "d31e4761701a5637bb8f2bf2601671545306fd515482517ad711b1b90274d3f3",
+        "rows": 100000,
+        "unfamiliar": 4025
+      },
+      "guard23": {
+        "ambiguous": 0,
+        "benign": 94952,
+        "class": 0,
+        "decision_sha256": "154d11e3087655927a920d832b8d9ee466808a406000cd130777994467f19f90",
+        "rows": 100000,
+        "unfamiliar": 5048
+      },
+      "real23": {
+        "ambiguous": 0,
+        "benign": 96123,
+        "class": 0,
+        "decision_sha256": "8e790fea7df7c80a48a069f37cd086f41850a17fb5b0b875913f06732d1c29a6",
+        "rows": 100000,
+        "unfamiliar": 3877
+      }
+    },
+    "selected": "real23",
+    "unseen": {
+      "augmented23": {
+        "ambiguous": 0,
+        "benign": 511,
+        "class": 2027,
+        "decision_sha256": "5b1819ea97cfd7b2a0a9c202c2108aa95d1f15d0528afe5ddeed3417a91b192f",
+        "families": {
+          "DoS Slowhttptest": {
+            "ambiguous": 0,
+            "benign": 0,
+            "class": 0,
+            "rows": 1729,
+            "unfamiliar": 1729
+          },
+          "DoS Slowloris": {
+            "ambiguous": 0,
+            "benign": 0,
+            "class": 0,
+            "rows": 3450,
+            "unfamiliar": 3450
+          },
+          "Heartbleed": {
+            "ambiguous": 0,
+            "benign": 0,
+            "class": 0,
+            "rows": 11,
+            "unfamiliar": 11
+          },
+          "Infiltration": {
+            "ambiguous": 0,
+            "benign": 4,
+            "class": 0,
+            "rows": 36,
+            "unfamiliar": 32
+          },
+          "Infiltration - Portscan": {
+            "ambiguous": 0,
+            "benign": 437,
+            "class": 2027,
+            "rows": 24670,
+            "unfamiliar": 22206
+          },
+          "Web Attack - Brute Force": {
+            "ambiguous": 0,
+            "benign": 70,
+            "class": 0,
+            "rows": 73,
+            "unfamiliar": 3
+          },
+          "Web Attack - SQL Injection": {
+            "ambiguous": 0,
+            "benign": 0,
+            "class": 0,
+            "rows": 13,
+            "unfamiliar": 13
+          },
+          "Web Attack - XSS": {
+            "ambiguous": 0,
+            "benign": 0,
+            "class": 0,
+            "rows": 18,
+            "unfamiliar": 18
+          }
+        },
+        "rows": 30000,
+        "unfamiliar": 27462
+      },
+      "core34": {
+        "ambiguous": 0,
+        "benign": 377,
+        "class": 1848,
+        "decision_sha256": "48958e6b11a182851ab6a3a99d60f1fa5242d0092afaff0023da5f6456d2c5ab",
+        "families": {
+          "DoS Slowhttptest": {
+            "ambiguous": 0,
+            "benign": 0,
+            "class": 0,
+            "rows": 1729,
+            "unfamiliar": 1729
+          },
+          "DoS Slowloris": {
+            "ambiguous": 0,
+            "benign": 0,
+            "class": 0,
+            "rows": 3450,
+            "unfamiliar": 3450
+          },
+          "Heartbleed": {
+            "ambiguous": 0,
+            "benign": 0,
+            "class": 0,
+            "rows": 11,
+            "unfamiliar": 11
+          },
+          "Infiltration": {
+            "ambiguous": 0,
+            "benign": 4,
+            "class": 0,
+            "rows": 36,
+            "unfamiliar": 32
+          },
+          "Infiltration - Portscan": {
+            "ambiguous": 0,
+            "benign": 283,
+            "class": 1848,
+            "rows": 24670,
+            "unfamiliar": 22539
+          },
+          "Web Attack - Brute Force": {
+            "ambiguous": 0,
+            "benign": 72,
+            "class": 0,
+            "rows": 73,
+            "unfamiliar": 1
+          },
+          "Web Attack - SQL Injection": {
+            "ambiguous": 0,
+            "benign": 0,
+            "class": 0,
+            "rows": 13,
+            "unfamiliar": 13
+          },
+          "Web Attack - XSS": {
+            "ambiguous": 0,
+            "benign": 18,
+            "class": 0,
+            "rows": 18,
+            "unfamiliar": 0
+          }
+        },
+        "rows": 30000,
+        "unfamiliar": 27775
+      },
+      "guard23": {
+        "ambiguous": 0,
+        "benign": 449,
+        "class": 3785,
+        "decision_sha256": "a9e474449fc9c02cf1cdd6090df24881e44f0acea0e33a121ce0d0289b66e1e3",
+        "families": {
+          "DoS Slowhttptest": {
+            "ambiguous": 0,
+            "benign": 0,
+            "class": 0,
+            "rows": 1729,
+            "unfamiliar": 1729
+          },
+          "DoS Slowloris": {
+            "ambiguous": 0,
+            "benign": 0,
+            "class": 0,
+            "rows": 3450,
+            "unfamiliar": 3450
+          },
+          "Heartbleed": {
+            "ambiguous": 0,
+            "benign": 0,
+            "class": 0,
+            "rows": 11,
+            "unfamiliar": 11
+          },
+          "Infiltration": {
+            "ambiguous": 0,
+            "benign": 4,
+            "class": 0,
+            "rows": 36,
+            "unfamiliar": 32
+          },
+          "Infiltration - Portscan": {
+            "ambiguous": 0,
+            "benign": 375,
+            "class": 3785,
+            "rows": 24670,
+            "unfamiliar": 20510
+          },
+          "Web Attack - Brute Force": {
+            "ambiguous": 0,
+            "benign": 70,
+            "class": 0,
+            "rows": 73,
+            "unfamiliar": 3
+          },
+          "Web Attack - SQL Injection": {
+            "ambiguous": 0,
+            "benign": 0,
+            "class": 0,
+            "rows": 13,
+            "unfamiliar": 13
+          },
+          "Web Attack - XSS": {
+            "ambiguous": 0,
+            "benign": 0,
+            "class": 0,
+            "rows": 18,
+            "unfamiliar": 18
+          }
+        },
+        "rows": 30000,
+        "unfamiliar": 25766
+      },
+      "real23": {
+        "ambiguous": 0,
+        "benign": 496,
+        "class": 3785,
+        "decision_sha256": "a75cc99be550c49e331d947e7ea64136197b7bfd5e40907e0b0bffb790c6ec0d",
+        "families": {
+          "DoS Slowhttptest": {
+            "ambiguous": 0,
+            "benign": 0,
+            "class": 0,
+            "rows": 1729,
+            "unfamiliar": 1729
+          },
+          "DoS Slowloris": {
+            "ambiguous": 0,
+            "benign": 0,
+            "class": 0,
+            "rows": 3450,
+            "unfamiliar": 3450
+          },
+          "Heartbleed": {
+            "ambiguous": 0,
+            "benign": 0,
+            "class": 0,
+            "rows": 11,
+            "unfamiliar": 11
+          },
+          "Infiltration": {
+            "ambiguous": 0,
+            "benign": 4,
+            "class": 0,
+            "rows": 36,
+            "unfamiliar": 32
+          },
+          "Infiltration - Portscan": {
+            "ambiguous": 0,
+            "benign": 419,
+            "class": 3785,
+            "rows": 24670,
+            "unfamiliar": 20466
+          },
+          "Web Attack - Brute Force": {
+            "ambiguous": 0,
+            "benign": 73,
+            "class": 0,
+            "rows": 73,
+            "unfamiliar": 0
+          },
+          "Web Attack - SQL Injection": {
+            "ambiguous": 0,
+            "benign": 0,
+            "class": 0,
+            "rows": 13,
+            "unfamiliar": 13
+          },
+          "Web Attack - XSS": {
+            "ambiguous": 0,
+            "benign": 0,
+            "class": 0,
+            "rows": 18,
+            "unfamiliar": 18
+          }
+        },
+        "rows": 30000,
+        "unfamiliar": 25719
+      }
+    }
+  },
+  "split_sha256": "4dfd59f456d2041d37efa695ed49c112ef4534aa65fbedbac81ce0c45f1ec672"
+}
