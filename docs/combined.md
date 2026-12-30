@@ -62,6 +62,14 @@ B called 17,423 withheld attacks benign. C reduced this to 9,677, with more beni
 
 ## Verification and artifacts
 
+The [independent GitHub Actions run](https://github.com/rahul-kumar-362/Botnet-X/actions/runs/52855741968/job/163624412205) rebuilt the public inputs on Ubuntu at [3080924](https://github.com/rahul-kumar-362/Botnet-X/commit/30809248970367731e6df8c0062011acbabc088f). It ran the one-command comparison in 500.74 seconds including downloads. The log ended with the following line.
+
+```text
+MATCH: data inventory, common splits, choice, decisions and metrics
+```
+
+The separately delivered research ZIP passed extraction and hash checks. The three reloaded models reproduced the 204,028 evaluation decisions each, for 612,084 matching predictions in total. The reference JSON and the table generator can be used without the model archive.
+
 The prepared-data run and a fresh rebuild from the original ZIP returned identical inventories, splits, ordered decisions and metrics. The clean rebuild took 202.32 s on the Linux workspace with local files. The full suite included the earlier model fixtures, the lab07 kit and a disposable PostgreSQL instance. It reported 167 tests in 11.966 s, 165 passed, two Windows skips (socket attribution and collector locking), zero failures. A fresh checkout may skip additional tests without the optional service and fixtures.
 
 ```sh
