@@ -92,8 +92,8 @@ def disk_status(db):
 def create_app(db_url=None, tokens=None):
     Path("data").mkdir(exist_ok=True)
     tokens = tokens or keys()
-    store = Store(db_url or os.getenv("BX_DATABASE_URL", "sqlite:///data/console.db"))
     bundle = active_bundle()
+    store = Store(db_url or os.getenv("BX_DATABASE_URL", "sqlite:///data/console.db"))
     detectors = {
         source: Detector(bundle, indicators(), live=source == "live")
         for source in ("live", "replay")
