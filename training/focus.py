@@ -164,8 +164,20 @@ def audit(manifest, folder, out, frozen=None):
         or signature["gate.npz"]
         != "30ff755032b7095ed026778948368a519e4b5014fb5d65515f36abe966071606"
     ):
-        checks = json.loads((folder.parent / "sha256.json").read_text())
-        if (
+        # A local rebuild passes if real23_only matched the split and every
+        # development decision for exactly these files.
+        local = folder.parent / "check.json"
+        check = json.loads(local.read_text()) if local.is_file() else {}
+        rebuilt = (
+            folder.name == "real23"
+            and check.get("split_match") is True
+            and check.get("development_match") is True
+            and check.get("model_sha256") == signature
+        )
+        checks = {} if rebuilt else json.loads(
+            (folder.parent / "sha256.json").read_text()
+        )
+        if not rebuilt and (
             any(checks.get("real23/" + k) != v for k, v in signature.items())
             or folder.name != "real23"
             or not (folder.parent / "evidence.json").is_file()

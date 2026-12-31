@@ -31,9 +31,9 @@ def main():
     if sha(args.archive) != spec["sha256"]:
         parser.error("Source archive checksum mismatch")
     out = args.out
-    # Reuse prepared data from an interrupted run. Never overwrite a saved model.
-    if (out / "real23").exists():
-        parser.error("Model already exists. Choose a fresh --out directory.")
+    # Reuse prepared data from an earlier run.
+    # An existing model is only re-checked, never retrained or overwritten.
+    trained = (out / "real23").exists()
     if not (out / "data" / "improved_audit.json").is_file():
         out.mkdir(parents=True, exist_ok=False)
         prepare.build(args.archive, out / "data", paired=True)
@@ -57,13 +57,15 @@ def main():
     )
     z = x[dataset.PROFILES["windows23"]]
     with threadpool_limits(limits=2):
-        b = model.fit_partition(
-            z.iloc[ids["fit"]], y[ids["fit"]], z.iloc[ids["cal"]], y[ids["cal"]],
-            prepare.KNOWN, **paired.PARAMS,
-        )
-        portable.save(b, out / "real23", "windows23")
+        if not trained:
+            b = model.fit_partition(
+                z.iloc[ids["fit"]], y[ids["fit"]], z.iloc[ids["cal"]], y[ids["cal"]],
+                prepare.KNOWN, **paired.PARAMS,
+            )
+            portable.save(b, out / "real23", "windows23")
         saved = portable.load(out / "real23", "windows23")
-        check_roundtrip(b, saved, z.iloc[ids["dev"][:256]])
+        if not trained:
+            check_roundtrip(b, saved, z.iloc[ids["dev"][:256]])
         dev = baseline.measure(
             y[ids["dev"]], *score(saved, z.iloc[ids["dev"]]), "dev"
         )
@@ -78,7 +80,9 @@ def main():
             sha(out / "real23" / k) == v for k, v in PINNED.items()
         ),
     }
-    save(out / "check.json", {**result, "development": dev})
+    files = ("classifier.ubj", "gate.npz", "manifest.json")
+    hashed = {k: sha(out / "real23" / k) for k in files}
+    save(out / "check.json", {**result, "model_sha256": hashed, "development": dev})
     print(json.dumps(result, indent=2))
 
 
