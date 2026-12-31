@@ -31,11 +31,22 @@ def main():
     if sha(args.archive) != spec["sha256"]:
         parser.error("Source archive checksum mismatch")
     out = args.out
-    out.mkdir(parents=True, exist_ok=False)
-    prepare.build(args.archive, out / "data", paired=True)
-    x, y, _, ids = load_real(out / "data")
+    # Reuse prepared data from an interrupted run. Never overwrite a saved model.
+    if (out / "real23").exists():
+        parser.error("Model already exists. Choose a fresh --out directory.")
+    if not (out / "data" / "improved_audit.json").is_file():
+        out.mkdir(parents=True, exist_ok=False)
+        prepare.build(args.archive, out / "data", paired=True)
+    x, y, _, t = load_real(out / "data")
+    # Same partition names and order as lab07.fit.inputs, which paired.train uses.
+    ids = {k: np.flatnonzero(t == i) for i, k in enumerate(prepare.KEYS)}
+    ids["fit"] = ids.pop("train")
+    ids["cal"] = ids.pop("calibration")
+    x = dataset.project(x, "windows23")
     with np.load(out / "data" / "columns34.npz", allow_pickle=False) as a:
         day, row, times, h = (a[k] for k in ("day", "row", "time", "group"))
+    if not np.array_equal(prepare.hashes(x), h):
+        raise ValueError("Rows are misaligned")
     ids = paired.split_known(y, day, times, ids)
     part = np.empty(len(y), dtype="uint8")
     for i, k in enumerate(ids):
